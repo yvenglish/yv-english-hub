@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import { db } from '../config/firebase';
-import { collection, getDocs } from 'firebase/firestore';
+import { collection, getDocs, query, where } from 'firebase/firestore';
 import { useAuth } from '../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import VoiceLabPlayer from '../components/voice-lab/VoiceLabPlayer';
@@ -20,7 +20,7 @@ export default function VoiceLab() {
   useEffect(() => {
     const fetchChallenges = async () => {
       try {
-        const snap = await getDocs(collection(db, 'voice_lab_challenges'));
+        const snap = await getDocs(query(collection(db, 'voice_lab_challenges'), where('course', '==', activeCourse)));
         const data = snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
         setChallenges(data);
       } catch (err) {
@@ -29,7 +29,7 @@ export default function VoiceLab() {
       setLoading(false);
     };
     fetchChallenges();
-  }, []);
+  }, [activeCourse]);
 
   const completed = userData?.voiceLabProgress || [];
 

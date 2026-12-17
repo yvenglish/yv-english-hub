@@ -36,7 +36,7 @@ export default function Glossary() {
 
       // Só os decks atribuídos ao aluno
       const deckIds = assignSnap.docs.map(d => d.data()).filter(a => a.type === 'deck').map(a => a.deckId);
-      const decks = Object.fromEntries((await fetchByIds('decks', deckIds)).map(d => [d.id, d]));
+      const decks = Object.fromEntries((await fetchByIds('decks', deckIds, activeCourse)).map(d => [d.id, d]));
       const assignedIds = new Set();
       assignSnap.docs.forEach(d => {
         const a = d.data();
@@ -48,7 +48,7 @@ export default function Glossary() {
       const progress = Object.fromEntries(progressSnap.docs.map(d => [d.id, d.data()]));
 
       // Só as palavras do aluno, em vez do vocabulário inteiro
-      const matchedWords = (await fetchByIds('vocabulary_global', [...assignedIds]))
+      const matchedWords = (await fetchByIds('vocabulary_global', [...assignedIds], activeCourse))
         .filter(w => w.term && (w.course || 'en') === activeCourse)
         .map(w => ({ id: w.id, term: w.term, translation: w.translation, imageUrl: w.imageUrl, status: wordStatus(progress[w.id]) }));
 

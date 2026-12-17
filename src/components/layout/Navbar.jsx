@@ -62,15 +62,15 @@ export default function Navbar() {
 
   const handleSearchFocus = async () => {
     setIsDropdownOpen(true);
-    if (!searchData) {
+    if (searchData?.course !== activeCourse) {
       try {
         const [weeksSnap, libSnap] = await Promise.all([
           getDocs(query(collection(db, 'weeks'), where('studentId', '==', currentUser?.uid || ''))),
-          getEpisodes()
+          getEpisodes(activeCourse)
         ]);
         const weeks = weeksSnap.docs.map(d => ({ id: d.id, ...d.data(), searchType: 'week' }));
         const libs = libSnap.map(ep => ({ ...ep, searchType: 'library' }));
-        setSearchData([...weeks, ...libs]);
+        setSearchData({ course: activeCourse, items: [...weeks, ...libs] });
       } catch (err) {
         console.error('Error fetching search data:', err);
       }
@@ -78,9 +78,9 @@ export default function Navbar() {
   };
 
   const getFilteredResults = () => {
-    if (!searchData || !searchQuery.trim()) return [];
+    if (searchData?.course !== activeCourse || !searchQuery.trim()) return [];
     const q = searchQuery.toLowerCase();
-    return searchData.filter(item => {
+    return searchData.items.filter(item => {
       if ((item.course || 'en') !== activeCourse) return false;
       const titleMatch = (item.title || '').toLowerCase().includes(q);
       const descMatch = (item.description || item.level || '').toLowerCase().includes(q);
@@ -208,7 +208,7 @@ export default function Navbar() {
                 cursor: 'pointer'
               }}
               onClick={() => navigate('/library')}
-              onMouseEnter={preloadLibrary}
+              onMouseEnter={() => preloadLibrary(activeCourse)}
             >
               {h.navLibrary} ▾
               {(location.pathname === '/library' || location.pathname === '/voice-lab') && (
@@ -401,7 +401,7 @@ export default function Navbar() {
           )}
         </div>
 
-        <button className="hamburger" onClick={() => { if (!showMenu) preloadLibrary(); setShowMenu(!showMenu); }}>
+        <button className="hamburger" onClick={() => { if (!showMenu) preloadLibrary(activeCourse); setShowMenu(!showMenu); }}>
           ☰
         </button>
       </div>

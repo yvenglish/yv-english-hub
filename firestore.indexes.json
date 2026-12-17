@@ -1,0 +1,12 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "extra_contents",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "assignedTo", "arrayConfig": "CONTAINS" },
+        { "fieldPath": "course", "order": "ASCENDING" }
+      ]
+    }
+  ]
+}

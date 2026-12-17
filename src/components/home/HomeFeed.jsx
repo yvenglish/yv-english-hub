@@ -1,7 +1,7 @@
 import JourneyCard from './JourneyCard';
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { collection, getDocs } from 'firebase/firestore';
+import { collection, getDocs, query, where } from 'firebase/firestore';
 import { db } from '../../config/firebase';
 import { useAuth } from '../../context/AuthContext';
 import { UI_TEXTS } from '../../data/uiTexts';
@@ -61,14 +61,14 @@ export default function HomeFeed({ onDueCount }) {
       const [latest, due, episodes, challengesSnap] = await Promise.all([
         getLatestNews(activeCourse, 3),
         getDueFlashcards().catch(() => []),
-        getEpisodes().catch(() => []),
-        FEATURES.voiceLab ? getDocs(collection(db, 'voice_lab_challenges')).catch(() => null) : null
+        getEpisodes(activeCourse).catch(() => []),
+        FEATURES.voiceLab ? getDocs(query(collection(db, 'voice_lab_challenges'), where('course', '==', activeCourse))).catch(() => null) : null
       ]);
       if (!alive) return;
       setNews(latest);
 
       // Só conta palavras do curso ativo
-      const dueWords = await fetchByIds('vocabulary_global', due.map(d => d.wordId)).catch(() => []);
+      const dueWords = await fetchByIds('vocabulary_global', due.map(d => d.wordId), activeCourse).catch(() => []);
       const courseWordIds = new Set(dueWords.filter(w => inCourse(w, activeCourse)).map(w => w.id));
       const count = due.filter(d => courseWordIds.has(d.wordId)).length;
       setDueCount(count);

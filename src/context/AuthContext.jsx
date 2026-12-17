@@ -42,59 +42,68 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
-      setCurrentUser(user);
-      if (user) {
-        // Fetch user data from Firestore
-        const docRef = doc(db, 'users', user.uid);
-        const docSnap = await getDoc(docRef);
-        
-        if (docSnap.exists()) {
-          const data = docSnap.data();
-          
-          if (data.active === false) {
+      setLoading(true);
+      try {
+        if (user) {
+          // Fetch user data from Firestore
+          const docRef = doc(db, 'users', user.uid);
+          const docSnap = await getDoc(docRef);
+
+          if (docSnap.exists()) {
+            const data = docSnap.data();
+
+            if (data.role === 'master' ? data.active === false : data.role !== 'student' || data.active !== true) {
+              await signOut(auth);
+              setUserData(null);
+              setCurrentUser(null);
+              alert('Sua conta foi desativada. Entre em contato com a YV English.');
+              return;
+            }
+
+            // Streak reset logic with 6-hour offset (giving 30 hours for the previous day)
+            const now = new Date();
+            const today = new Date(now.getTime() - 6 * 60 * 60 * 1000);
+            today.setHours(0,0,0,0);
+            const todayStr = today.toISOString().split('T')[0];
+
+            const yesterday = new Date(today);
+            yesterday.setDate(yesterday.getDate() - 1);
+            const yesterdayStr = yesterday.toISOString().split('T')[0];
+
+            const dayBeforeYesterday = new Date(today);
+            dayBeforeYesterday.setDate(dayBeforeYesterday.getDate() - 2);
+            const dayBeforeYesterdayStr = dayBeforeYesterday.toISOString().split('T')[0];
+
+            if (data.currentStreak > 0 && data.lastStreakDate !== todayStr && data.lastStreakDate !== yesterdayStr && data.lastStreakDate !== dayBeforeYesterdayStr) {
+              data.currentStreak = 0;
+              // Also reset words for today just in case
+              data.wordsStudiedToday = 0;
+              await setDoc(docRef, { currentStreak: 0, wordsStudiedToday: 0 }, { merge: true });
+            }
+
+            setCurrentUser(user);
+            setUserData(data);
+
+            // Update lastLogin tracking
+            await setDoc(docRef, { lastLogin: new Date().toISOString() }, { merge: true });
+          } else {
             await signOut(auth);
             setUserData(null);
             setCurrentUser(null);
-            alert('Sua conta foi desativada. Entre em contato com a YV English.');
-            return;
+            alert('Cadastro pendente. Entre em contato com a YV English.');
           }
-
-          // Streak reset logic with 6-hour offset (giving 30 hours for the previous day)
-          const now = new Date();
-          const today = new Date(now.getTime() - 6 * 60 * 60 * 1000);
-          today.setHours(0,0,0,0);
-          const todayStr = today.toISOString().split('T')[0];
-          
-          const yesterday = new Date(today);
-          yesterday.setDate(yesterday.getDate() - 1);
-          const yesterdayStr = yesterday.toISOString().split('T')[0];
-          
-          const dayBeforeYesterday = new Date(today);
-          dayBeforeYesterday.setDate(dayBeforeYesterday.getDate() - 2);
-          const dayBeforeYesterdayStr = dayBeforeYesterday.toISOString().split('T')[0];
-
-          if (data.currentStreak > 0 && data.lastStreakDate !== todayStr && data.lastStreakDate !== yesterdayStr && data.lastStreakDate !== dayBeforeYesterdayStr) {
-            data.currentStreak = 0;
-            // Also reset words for today just in case
-            data.wordsStudiedToday = 0;
-            await setDoc(docRef, { currentStreak: 0, wordsStudiedToday: 0 }, { merge: true });
-          }
-
-          setUserData(data);
-          
-          // Update lastLogin tracking
-          await setDoc(docRef, { lastLogin: new Date().toISOString() }, { merge: true });
         } else {
-          // Conta sem cadastro (ex.: criada direto no Firebase): vira aluno.
-          // As regras do Firestore só deixam criar o próprio cadastro como aluno (nunca como admin).
-          const studentData = { role: 'student', name: 'Novo Aluno', plan: 'Foundation', email: user.email, active: true };
-          await setDoc(docRef, studentData);
-          setUserData(studentData);
+          setCurrentUser(null);
+          setUserData(null);
         }
-      } else {
+      } catch (error) {
+        console.error('Falha ao validar cadastro', error);
+        setCurrentUser(null);
         setUserData(null);
+        await signOut(auth);
+      } finally {
+        setLoading(false);
       }
-      setLoading(false);
     });
 
     return unsubscribe;
@@ -405,7 +414,7 @@ export function AuthProvider({ children }) {
     const cleanTerm = term.trim();
 
     // Reaproveita a palavra se ela já existir no vocabulário global do mesmo curso
-    const wordSnap = await getDocs(query(collection(db, 'vocabulary_global'), where('term', '==', cleanTerm)));
+    const wordSnap = await getDocs(query(collection(db, 'vocabulary_global'), where('course', '==', activeCourse), where('term', '==', cleanTerm)));
     const existing = wordSnap.docs.find(d => (d.data().course || 'en') === activeCourse);
     let wordId;
     if (existing) {

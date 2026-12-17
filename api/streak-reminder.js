@@ -46,7 +46,7 @@ export default async function handler(req, res) {
   const snap = await adminDb.collection('users').where('role', '==', 'student').get();
 
   const targets = snap.docs
-    .filter(d => d.data().active !== false && userTokens(d.data()).length > 0)
+    .filter(d => d.data().active === true && userTokens(d.data()).length > 0)
     .map(d => {
       const u = d.data();
       return { ref: d.ref, tokens: userTokens(u), ...buildMessage(u, today, evening) };

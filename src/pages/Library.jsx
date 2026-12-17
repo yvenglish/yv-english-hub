@@ -15,16 +15,20 @@ export default function Library() {
   const [search, setSearch] = useState('');
   const [selectedEpisode, setSelectedEpisode] = useState(null);
   
-  const [episodes, setEpisodes] = useState(() => getCachedEpisodes() || []);
-  const [loading, setLoading] = useState(() => !getCachedEpisodes());
+  const [episodes, setEpisodes] = useState(() => getCachedEpisodes(activeCourse) || []);
+  const [loading, setLoading] = useState(() => !getCachedEpisodes(activeCourse));
 
   useEffect(() => {
     // Episódios do cache compartilhado (a home e o menu já podem ter carregado)
-    getEpisodes()
-      .then(setEpisodes)
+    let cancelled = false;
+    setSelectedEpisode(null);
+    setEpisodes(getCachedEpisodes(activeCourse) || []);
+    getEpisodes(activeCourse)
+      .then(data => { if (!cancelled) setEpisodes(data); })
       .catch(err => console.error(err))
-      .finally(() => setLoading(false));
-  }, []);
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [activeCourse]);
 
   // Read location state for global search selection
   useEffect(() => {

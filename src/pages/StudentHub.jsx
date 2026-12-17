@@ -119,7 +119,7 @@ export default function StudentHub() {
 
   const fetchExtraContents = async () => {
     try {
-      const q = query(collection(db, 'extra_contents'), where('assignedTo', 'array-contains-any', [currentUser.uid, 'all']));
+      const q = query(collection(db, 'extra_contents'), where('course', '==', activeCourse), where('assignedTo', 'array-contains-any', [currentUser.uid, 'all']));
       const snap = await getDocs(q);
       const fetched = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(c => inCourse(c, activeCourse));
       setExtraContents(fetched);
@@ -142,6 +142,7 @@ export default function StudentHub() {
   const fetchDailyAssignment = async (forceNext = false) => {
     try {
       const planName = userData?.plan || 'Foundation';
+      if (planName === 'Foundation') return;
       const q = query(collection(db, 'daily_assignments'), where('studentId', '==', currentUser.uid));
       const snap = await getDocs(q);
       const allAssignments = snap.docs.map(d => ({ id: d.id, ...d.data() }));
@@ -163,7 +164,7 @@ export default function StudentHub() {
         // --- AUTO-PILOT ENGINE ---
         if (planName !== 'Foundation') {
            // Auto-Pilot: Fetch bank items
-           const bankSnap = await getDocs(collection(db, 'daily_bank'));
+           const bankSnap = await getDocs(query(collection(db, 'daily_bank'), where('course', '==', activeCourse)));
            const allBankItems = bankSnap.docs.map(d => ({ id: d.id, ...d.data() })).filter(item => inCourse(item, activeCourse));
            const doneContentIds = allAssignments.map(a => a.contentId);
            const available = allBankItems.filter(item => !doneContentIds.includes(item.id));

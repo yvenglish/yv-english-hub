@@ -25,7 +25,7 @@ export default async function handler(req, res) {
 
     // Para outro aluno, só a teacher
     const caller = await adminDb.collection('users').doc(uid).get();
-    if (caller.data()?.role !== 'master') return res.status(403).json({ error: 'Forbidden' });
+    if (caller.data()?.role !== 'master' || caller.data()?.active === false) return res.status(403).json({ error: 'Forbidden' });
 
     const { studentId, title, body } = req.body || {};
     if (!studentId || !title) return res.status(400).json({ error: 'studentId e title são obrigatórios' });

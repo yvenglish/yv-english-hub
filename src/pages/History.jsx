@@ -56,8 +56,8 @@ export default function History() {
         const [weeksSnap, assignSnap, bankSnap, extrasSnap] = await Promise.all([
           getDocs(query(collection(db, 'weeks'), where('studentId', '==', currentUser.uid))),
           getDocs(query(collection(db, 'daily_assignments'), where('studentId', '==', currentUser.uid))),
-          getDocs(collection(db, 'daily_bank')),
-          getDocs(query(collection(db, 'extra_contents'), where('assignedTo', 'array-contains-any', [currentUser.uid, 'all'])))
+          ['Fluency', 'Performance'].includes(userData?.plan) ? getDocs(query(collection(db, 'daily_bank'), where('course', '==', activeCourse))) : { docs: [] },
+          getDocs(query(collection(db, 'extra_contents'), where('course', '==', activeCourse), where('assignedTo', 'array-contains-any', [currentUser.uid, 'all'])))
         ]);
 
         const allWeeks = weeksSnap.docs.map(d => ({ id: d.id, ...d.data() })).filter(w => inCourse(w, activeCourse));
@@ -77,7 +77,7 @@ export default function History() {
       setLoading(false);
     };
     load();
-  }, [currentUser, activeCourse]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [currentUser, activeCourse, userData?.plan]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const groupedWeeks = useMemo(() => {
     const q = search.trim().toLowerCase();

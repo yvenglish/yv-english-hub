@@ -18,15 +18,25 @@ service cloud.firestore {
 
     function signedIn() { return request.auth != null; }
     function uid() { return request.auth.uid; }
+    function profile() {
+      return get(/databases/$(database)/documents/users/$(uid())).data;
+    }
     function isTeacher() {
-      return signedIn()
-        && exists(/databases/$(database)/documents/users/$(uid()))
-        && get(/databases/$(database)/documents/users/$(uid())).data.role == 'master';
+      return signedIn() && profile().role == 'master' && profile().get('active', true) == true;
+    }
+    function student() {
+      return signedIn() && profile().role == 'student' && profile().active == true;
+    }
+    function enrolled(course) {
+      return student() && course in profile().get('courses', ['en']);
+    }
+    function paid() {
+      return student() && profile().plan in ['Fluency', 'Performance'];
     }
     // O documento já existente pertence a quem está logado
-    function ownsExisting() { return signedIn() && resource.data.studentId == uid(); }
+    function ownsExisting() { return student() && resource.data.studentId == uid(); }
     // O documento que está sendo gravado pertence a quem está logado
-    function ownsIncoming() { return signedIn() && request.resource.data.studentId == uid(); }
+    function ownsIncoming() { return student() && request.resource.data.studentId == uid(); }
     // Só estes campos mudaram nesta gravação
     function onlyChanges(fields) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(fields); }
 
@@ -34,17 +44,13 @@ service cloud.firestore {
     // Cadastro dos usuários
     // ---------------------------------------------------------------
     match /users/{userId} {
-      allow read: if isTeacher() || (signedIn() && uid() == userId);
+      allow read: if (signedIn() && uid() == userId) || isTeacher();
 
-      // Conta sem cadastro cria o próprio, sempre como aluno ativo
-      allow create: if isTeacher()
-        || (signedIn() && uid() == userId
-            && request.resource.data.role == 'student'
-            && request.resource.data.active == true);
+      allow create: if isTeacher();
 
       // Aluno atualiza o próprio progresso, mas não os campos que só a teacher controla
       allow update: if isTeacher()
-        || (signedIn() && uid() == userId
+        || (student() && uid() == userId
             && !request.resource.data.diff(resource.data).affectedKeys()
                  .hasAny(['role', 'plan', 'active', 'dueDate', 'courses', 'email', 'name', 'createdAt']));
 
@@ -52,46 +58,47 @@ service cloud.firestore {
 
       // Progresso dos flashcards e recordes dos jogos: só o próprio aluno (e a teacher)
       match /flashcard_progress/{wordId} {
-        allow read, write: if isTeacher() || (signedIn() && uid() == userId);
+        allow read, write: if isTeacher() || (student() && uid() == userId);
       }
       match /game_scores/{gameId} {
-        allow read, write: if isTeacher() || (signedIn() && uid() == userId);
+        allow read, write: if isTeacher() || (student() && uid() == userId);
       }
     }
 
     // ---------------------------------------------------------------
-    // Conteúdo do curso: qualquer aluno logado lê, só a teacher edita
+    // Conteúdo do curso: aluno ativo matriculado lê, só a teacher edita
     // ---------------------------------------------------------------
     match /library_episodes/{id} {
-      allow read: if signedIn();
+      allow read: if isTeacher() || enrolled(resource.data.course);
       allow write: if isTeacher();
     }
     match /voice_lab_challenges/{id} {
-      allow read: if signedIn();
+      allow read: if isTeacher() || enrolled(resource.data.course);
       allow write: if isTeacher();
     }
     match /games/{id} {
-      allow read: if signedIn();
+      allow read: if isTeacher() || enrolled(resource.data.course);
       allow write: if isTeacher();
     }
     match /decks/{id} {
-      allow read: if signedIn();
+      allow read: if isTeacher() || enrolled(resource.data.course);
       allow write: if isTeacher();
     }
     match /daily_bank/{id} {
-      allow read: if signedIn();
+      allow read: if isTeacher() || (paid() && enrolled(resource.data.course));
       allow write: if isTeacher();
     }
     match /extra_contents/{id} {
-      allow read: if signedIn();
+      allow read: if isTeacher() || (enrolled(resource.data.course)
+        && (uid() in resource.data.assignedTo || 'all' in resource.data.assignedTo));
       allow write: if isTeacher();
     }
 
     // Vocabulário global: aluno pode acrescentar palavras salvas no Daily Content
     match /vocabulary_global/{id} {
-      allow read: if signedIn();
+      allow read: if isTeacher() || enrolled(resource.data.course);
       allow create: if isTeacher()
-        || (signedIn()
+        || (paid() && enrolled(request.resource.data.course)
             && request.resource.data.createdBy == uid()
             && request.resource.data.source == 'daily_content');
       allow update, delete: if isTeacher();
@@ -110,9 +117,9 @@ service cloud.firestore {
     // Daily Content agendado: aluno vê os seus, o Auto-Pilot cria/remove, e ele responde
     match /daily_assignments/{id} {
       allow read: if isTeacher() || ownsExisting();
-      allow create: if isTeacher() || ownsIncoming();
+      allow create: if isTeacher() || (paid() && ownsIncoming() && enrolled(request.resource.data.course));
       allow update: if isTeacher()
-        || (ownsExisting() && onlyChanges(['studentAnswers', 'status', 'completedAt', 'score', 'totalQuestions']));
+        || (paid() && ownsExisting() && onlyChanges(['studentAnswers', 'status', 'completedAt', 'score', 'totalQuestions']));
       allow delete: if isTeacher() || ownsExisting();
     }
 
@@ -126,10 +133,10 @@ service cloud.firestore {
 
     // Tarefas de produção (texto/áudio): aluno envia a sua; só a teacher corrige
     match /submissions/{weekId} {
-      allow get: if isTeacher() || resource == null || ownsExisting();
+      allow get: if isTeacher() || (student() && resource == null) || ownsExisting();
       allow list: if isTeacher() || ownsExisting();
       allow create, update: if isTeacher()
-        || (ownsIncoming()
+        || (paid() && enrolled(request.resource.data.course) && ownsIncoming()
             && request.resource.data.status == 'submitted'
             && request.resource.data.keys().hasOnly(['weekId', 'weekTitle', 'course', 'studentId', 'studentName',
                  'prompt', 'type', 'text', 'audioUrl', 'audioPath', 'status', 'submittedAt'])

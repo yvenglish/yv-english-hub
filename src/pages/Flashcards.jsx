@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { db } from '../config/firebase';
-import { collection, query, where, getDocs, getDoc, doc } from 'firebase/firestore';
+import { collection, query, where, getDocs } from 'firebase/firestore';
 import { fetchByIds } from '../services/firestoreHelpers';
 
 import CardsMode from '../components/flashcards/CardsMode';
@@ -95,8 +95,8 @@ export default function Flashcards() {
       const assignments = assignSnap.docs.map(d => d.data());
 
       // Só os decks atribuídos ao aluno (em vez da coleção inteira)
-      const deckSnaps = await Promise.all([...new Set(assignments.filter(a => a.type === 'deck').map(a => a.deckId))].filter(Boolean).map(id => getDoc(doc(db, 'decks', id))));
-      const allDecks = deckSnaps.filter(d => d.exists()).map(d => ({ id: d.id, ...d.data() })).filter(d => inCourse(d, activeCourse));
+      const deckIds = assignments.filter(a => a.type === 'deck').map(a => a.deckId);
+      const allDecks = await fetchByIds('decks', deckIds, activeCourse);
 
       // Só as palavras que o aluno usa: dos decks, das palavras soltas, favoritas e da revisão
       const neededIds = [
@@ -106,7 +106,7 @@ export default function Flashcards() {
         ...dueFlashcards.map(df => df.wordId),
         ...difficultFlashcards.map(df => df.wordId)
       ];
-      const allWords = (await fetchByIds('vocabulary_global', neededIds)).filter(w => inCourse(w, activeCourse));
+      const allWords = (await fetchByIds('vocabulary_global', neededIds, activeCourse)).filter(w => inCourse(w, activeCourse));
       const wordById = Object.fromEntries(allWords.map(w => [w.id, w]));
       const toWords = (ids) => (ids || []).map(id => wordById[id]).filter(Boolean);
 

@@ -1,9 +1,11 @@
+import { useAuth } from '../../context/AuthContext';
 import { Outlet } from 'react-router-dom';
 import Navbar from './Navbar';
 
 export default function StudentLayout() {
+  const { activeCourse } = useAuth();
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh', background: 'var(--bg)' }}>
+    <div key={activeCourse} style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh', background: 'var(--bg)' }}>
       <Navbar />
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
         <Outlet />
