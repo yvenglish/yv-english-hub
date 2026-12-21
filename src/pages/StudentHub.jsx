@@ -11,9 +11,11 @@ import { inCourse } from '../data/courses';
 import { studyDay } from '../data/srs';
 import { pickDailyAssignment } from '../data/dailyRules';
 import { UI_TEXTS } from '../data/uiTexts';
+import DailyWordPopover from '../components/daily/DailyWordPopover';
+import { findDailyWord, DAILY_TAPS_REQUIRED } from '../data/dailyVocabulary';
 
 export default function StudentHub() {
-  const { currentUser, userData, logout, recordDailyCompletion, addWordToFlashcards, activeCourse, activeCourseInfo, reviewBatchesToday, awardXp } = useAuth();
+  const { currentUser, userData, logout, recordDailyCompletion, registerDailyWordTap, activeCourse, activeCourseInfo, reviewBatchesToday, awardXp } = useAuth();
   const h = UI_TEXTS[activeCourse];
   const { theme, toggleTheme } = useTheme();
   const navigate = useNavigate();
@@ -45,8 +47,7 @@ export default function StudentHub() {
   // Reading State
   const [activeTranslation, setActiveTranslation] = useState(null);
   const [dueCount, setDueCount] = useState(null); // palavras da Daily Review (vem do feed; null = carregando)
-  const [addedWords, setAddedWords] = useState([]);
-  const [addingWord, setAddingWord] = useState(false);
+  const [wordTapError, setWordTapError] = useState(null);
   
   // Notification State
   const [showNotificationBanner, setShowNotificationBanner] = useState(false);
@@ -99,7 +100,7 @@ export default function StudentHub() {
     setShowCompleteModal(false);
     setShowGoalModal(false);
     setActiveTranslation(null);
-    setAddedWords([]);
+    setWordTapError(null);
     setDailyLoading(false);
     if (currentUser && userData?.plan !== 'Foundation') fetchDailyAssignment();
     return () => { dailyRequestRef.current += 1; };
@@ -213,7 +214,7 @@ export default function StudentHub() {
       }
       setDailyResult({ scope, assignment: target, details, pendingTodayCount, loading: false, error: false });
       setActiveTranslation(null);
-      setAddedWords([]);
+      setWordTapError(null);
     } catch (err) {
       console.error('Erro ao carregar a Daily:', err);
       if (isCurrent()) setDailyResult(prev => ({ ...(prev?.scope === scope ? prev : {}), scope, loading: false, error: true }));
@@ -243,57 +244,54 @@ export default function StudentHub() {
 
 
 
+  const handleDailyWordTap = (event, id, term, translation) => {
+    const anchor = event.currentTarget;
+    const previous = findDailyWord(userData, activeCourse, term, translation);
+    const alreadySaved = (previous?.taps || 0) >= DAILY_TAPS_REQUIRED;
+    if (alreadySaved && activeTranslation?.id === id) {
+      setActiveTranslation(null);
+      return;
+    }
+    setWordTapError(null);
+    setActiveTranslation({ id, text: term, translation, anchor });
+    if (alreadySaved) return;
+    const scope = dailyScope;
+    registerDailyWordTap(term, translation).catch(err => {
+      console.error('Erro ao registrar palavra da Daily:', err);
+      if (dailyScopeRef.current === scope) setWordTapError(id);
+    });
+  };
+
   const renderContentWithVocab = (content) => {
     if (!content) return null;
     const paragraphs = content.split('\n').filter(p => p.trim() !== '');
-
     return paragraphs.map((p, pIndex) => {
       const regex = /\[([^\]]+)\]\(([^)]+)\)/g;
       let match;
       let lastIndex = 0;
       const elements = [];
-
       while ((match = regex.exec(p)) !== null) {
-        if (match.index > lastIndex) {
-          elements.push(p.slice(lastIndex, match.index));
-        }
-
+        if (match.index > lastIndex) elements.push(p.slice(lastIndex, match.index));
         const vocabText = match[1];
         const translation = match[2];
+        const id = `daily-vocab-${pIndex}-${match.index}`;
+        const open = activeTranslation?.id === id;
         elements.push(
-          <button 
-            key={`vocab-${pIndex}-${match.index}`} 
-            type="button"
-            className="vocab" 
-            onClick={() => setActiveTranslation({ text: vocabText, translation })}
-          >
+          <button key={id} type="button" className="vocab daily-vocab" aria-expanded={open}
+            aria-describedby={open ? 'daily-word-tooltip' : undefined}
+            onClick={event => handleDailyWordTap(event, id, vocabText, translation)}>
             {vocabText}
           </button>
         );
-
         lastIndex = regex.lastIndex;
       }
-
-      if (lastIndex < p.length) {
-        elements.push(p.slice(lastIndex));
-      }
-
+      if (lastIndex < p.length) elements.push(p.slice(lastIndex));
       return <p key={pIndex} style={{ marginBottom: '15px' }}>{elements.length > 0 ? elements : p}</p>;
     });
   };
 
-  const handleAddWordToFlashcards = async () => {
-    if (!activeTranslation || addingWord) return;
-    setAddingWord(true);
-    try {
-      await addWordToFlashcards(activeTranslation.text, activeTranslation.translation);
-      setAddedWords(prev => [...prev, activeTranslation.text.toLowerCase()]);
-    } catch (err) {
-      console.error(err);
-      alert('Não foi possível adicionar a palavra. Tente novamente.');
-    }
-    setAddingWord(false);
-  };
+  const activeWord = activeTranslation ? findDailyWord(userData, activeCourse, activeTranslation.text, activeTranslation.translation) : null;
+  const activeWordTaps = activeWord?.taps || 0;
 
   const handleAnswerDaily = async (questionIndex, optionKey) => {
     if (dailyFetching || dailyAnswerRef.current === dailyScope || !dailyAssignment || !dailyContentDetails || dailyAssignment.status === 'completed') return;
@@ -553,10 +551,10 @@ export default function StudentHub() {
                 <span style={{ fontSize: '0.7rem', background: 'rgba(200, 136, 58, 0.15)', padding: '2px 8px', borderRadius: 99, color: 'var(--amber)', fontWeight: 'bold', textTransform: 'uppercase' }}>{h.dailyModalKicker}</span>
                 <h2 style={{ fontFamily: '"Playfair Display", serif', fontSize: '1.8rem', color: 'var(--plum)', margin: '10px 0 0' }}>{h.dailyModalTitle}</h2>
               </div>
-              <button onClick={() => setShowDailyModal(false)} style={{ background: 'var(--cream)', border: '1px solid var(--line)', color: 'var(--text)', width: 36, height: 36, borderRadius: '50%', cursor: 'pointer', display: 'grid', placeItems: 'center', fontWeight: 'bold' }}>✕</button>
+              <button onClick={() => { setShowDailyModal(false); setActiveTranslation(null); }} style={{ background: 'var(--cream)', border: '1px solid var(--line)', color: 'var(--text)', width: 36, height: 36, borderRadius: '50%', cursor: 'pointer', display: 'grid', placeItems: 'center', fontWeight: 'bold' }}>✕</button>
             </div>
 
-            <div style={{ padding: '30px', overflowY: 'auto', flex: 1, background: 'var(--paper)', WebkitOverflowScrolling: 'touch' }}>
+            <div data-daily-scroll style={{ padding: '30px', overflowY: 'auto', flex: 1, background: 'var(--paper)', WebkitOverflowScrolling: 'touch' }}>
               {dailyFetching ? (
                 <p style={{ textAlign: 'center', color: 'var(--muted)' }}>{h.loading}</p>
               ) : dailyError ? (
@@ -574,60 +572,6 @@ export default function StudentHub() {
                   <div style={{ marginBottom: 30 }}>
                     <h3 style={{ fontSize: '1.6rem', color: 'var(--text)', margin: '0 0 15px' }}>{dailyContentDetails.title}</h3>
                     
-                    {/* TRANSLATION DISPLAY */}
-                    <div className="translation-display" style={{ 
-                        position: 'sticky',
-                        zIndex: 4,
-                        top: -10, // slightly up to look good in modal
-                        minHeight: 82,
-                        padding: '16px 22px',
-                        margin: '-2px 0 30px',
-                        border: '1px solid rgba(200,136,58,0.35)', // matches amber
-                        borderRadius: 18,
-                        background: 'rgba(20,10,30,0.95)',
-                        boxShadow: '0 13px 32px rgba(0,0,0,0.25)',
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        gap: 18,
-                        backdropFilter: 'blur(12px)'
-                    }}>
-                      {activeTranslation ? (
-                        <>
-                          <span style={{ color: '#bbaacb', fontSize: '0.85rem' }}>{activeTranslation.text}</span>
-                          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 8 }}>
-                            <strong style={{ fontFamily: 'Georgia, serif', fontSize: '1.3rem', color: '#fff', textAlign: 'right' }}>{activeTranslation.translation}</strong>
-                            {planName !== 'Foundation' && (
-                              addedWords.includes(activeTranslation.text.toLowerCase()) ? (
-                                <span style={{ fontSize: '0.75rem', fontWeight: 800, color: '#2ed573' }}>{h.inFlashcards}</span>
-                              ) : (
-                                <button
-                                  type="button"
-                                  onClick={handleAddWordToFlashcards}
-                                  disabled={addingWord}
-                                  style={{ padding: '4px 12px', fontSize: '0.75rem', fontWeight: 800, background: 'transparent', color: 'var(--amber)', border: '1px solid var(--amber)', borderRadius: 999, cursor: addingWord ? 'wait' : 'pointer' }}
-                                >
-                                  {addingWord ? h.adding : '+ Flashcards'}
-                                </button>
-                              )
-                            )}
-                          </div>
-                        </>
-                      ) : (
-                        <>
-                          <span style={{ color: '#bbaacb', fontSize: '0.85rem' }}>{h.clickWord}</span>
-                          <strong style={{ fontFamily: 'Georgia, serif', fontSize: '1.3rem', color: '#fff', opacity: 0.5, textAlign: 'right' }}>{h.translationHere}</strong>
-                        </>
-                      )}
-                    </div>
-
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: 28, flexWrap: 'wrap', gap: 20 }}>
-                      <div>
-                        <p style={{ fontSize: '0.75rem', textTransform: 'uppercase', fontWeight: 800, color: 'var(--muted)', margin: '0 0 5px 0' }}>{h.read}</p>
-                        <h4 style={{ margin: 0, fontFamily: 'Georgia, serif', fontSize: '2.4rem', fontWeight: 500, color: 'var(--text)' }}>{h.theText}</h4>
-                      </div>
-                    </div>
-
                     <div className="reading-content" style={{ 
                         borderLeft: '2px solid var(--amber)',
                         padding: '2px 0 2px 28px',
@@ -638,6 +582,11 @@ export default function StudentHub() {
                     }}>
                       {renderContentWithVocab(dailyContentDetails.content)}
                     </div>
+                    {activeTranslation && (
+                      <DailyWordPopover selection={activeTranslation} id="daily-word-tooltip"
+                        label={wordTapError === activeTranslation.id ? h.dailyTapError : activeWordTaps >= DAILY_TAPS_REQUIRED ? h.inFlashcards : h.dailyTapProgress(activeWordTaps)}
+                        onClose={() => setActiveTranslation(null)} />
+                    )}
                   </div>
 
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>

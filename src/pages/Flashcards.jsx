@@ -14,6 +14,7 @@ import DeckPage from '../components/deck/DeckPage';
 import GamesSection from '../components/games/GamesSection';
 import { PLAYERS } from '../components/games/players';
 import RecordCelebration from '../components/games/RecordCelebration';
+import { getSavedDailyWords } from '../data/dailyVocabulary';
 import { inCourse } from '../data/courses';
 import { REVIEW_BATCH_SIZE, wordStatus } from '../data/srs';
 import { playableItems, shuffle } from '../data/games';
@@ -54,17 +55,29 @@ export default function Flashcards() {
   const [completeModal, setCompleteModal] = useState(null); // { title, text }
   const [recordParty, setRecordParty] = useState(null);     // { score, previous } quando bate um recorde
   const loadedOnce = useRef(false);
+  const [dataScope, setDataScope] = useState(null);
+  const requestRef = useRef(0);
 
   // Recarrega quando muda o aluno, o curso, as favoritas ou a rodada da Daily Review
   // (e depois de cada modo/jogo, no handleFinish). Games e flashcards ficam liberados para todos os planos.
   const favoritesKey = (userData?.favoriteWords || []).join(',');
+  const dailyWords = getSavedDailyWords(userData, activeCourse);
+  const dailyKey = dailyWords.map(w => w.id).join(',');
   useEffect(() => {
     if (currentUser) loadData();
-  }, [currentUser?.uid, activeCourse, favoritesKey, reviewBatchesToday]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [currentUser?.uid, activeCourse, favoritesKey, reviewBatchesToday, dailyKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const cacheKey = currentUser ? `${currentUser.uid}_${activeCourse}` : null;
+  const scopeRef = useRef(cacheKey);
+  scopeRef.current = cacheKey;
+  useEffect(() => {
+    setView('list'); setDeckId(null); setPlay(null); setGamePlaying(false);
+    setCompleteModal(null); setShowGoalModal(false); setRecordParty(null);
+    return () => { requestRef.current += 1; };
+  }, [cacheKey]);
 
   const applyData = (data) => {
+    setDataScope(cacheKey);
     setProgressById(data.progressById);
     setScores(data.scores);
     setGames(data.games);
@@ -73,12 +86,15 @@ export default function Flashcards() {
   };
 
   const loadData = async () => {
+    if (scopeRef.current !== cacheKey) return;
+    const request = ++requestRef.current;
+    const isCurrent = () => scopeRef.current === cacheKey && requestRef.current === request;
     // Com cache, mostra na hora e atualiza por trás; sem cache, mostra "carregando"
     const cached = pageCache.get(cacheKey);
     if (cached) {
       applyData(cached);
       setLoading(false);
-    } else if (!loadedOnce.current) {
+    } else if (!loadedOnce.current || dataScope !== cacheKey) {
       setLoading(true);
     }
     try {
@@ -106,7 +122,9 @@ export default function Flashcards() {
         ...dueFlashcards.map(df => df.wordId),
         ...difficultFlashcards.map(df => df.wordId)
       ];
-      const allWords = (await fetchByIds('vocabulary_global', neededIds, activeCourse)).filter(w => inCourse(w, activeCourse));
+      const personalIds = new Set(dailyWords.map(w => w.id));
+      const global = (await fetchByIds('vocabulary_global', neededIds.filter(id => !personalIds.has(id)), activeCourse)).filter(w => inCourse(w, activeCourse));
+      const allWords = [...global, ...dailyWords];
       const wordById = Object.fromEntries(allWords.map(w => [w.id, w]));
       const toWords = (ids) => (ids || []).map(id => wordById[id]).filter(Boolean);
 
@@ -126,6 +144,10 @@ export default function Flashcards() {
       const uniqueCustom = Array.from(new Map(customWords.map(w => [w.id, w])).values());
       if (uniqueCustom.length > 0) {
         builtDecks.push({ id: 'custom_words_deck', title: h.fcLooseTitle, description: h.fcLooseDesc, words: uniqueCustom });
+      }
+
+      if (dailyWords.length > 0) {
+        builtDecks.unshift({ id: `daily_vocabulary_${activeCourse}`, title: h.dailyDeckTitle, description: h.dailyDeckDescription, icon: '📖', words: dailyWords });
       }
 
       // Favoritas: palavras marcadas com ⭐ (só as do curso ativo)
@@ -161,12 +183,11 @@ export default function Flashcards() {
         decks: builtDecks
       };
       pageCache.set(cacheKey, data);
-      applyData(data);
+      if (isCurrent()) applyData(data);
     } catch (err) {
       console.error(err);
     }
-    loadedOnce.current = true;
-    setLoading(false);
+    if (isCurrent()) { loadedOnce.current = true; setLoading(false); }
   };
 
   const openDeck = studentDecks.find(d => d.id === deckId) || null;
@@ -304,7 +325,7 @@ export default function Flashcards() {
           {modalButtons(() => setCompleteModal(null))}
         </>)}
 
-        {loading ? (
+        {loading || dataScope !== cacheKey ? (
           <div style={{ textAlign: 'center', padding: 50, color: 'var(--muted)' }}>{h.fcLoading}</div>
         ) : view === 'playing' && play ? (
           renderPlaying()

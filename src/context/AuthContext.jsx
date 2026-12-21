@@ -1,7 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { auth, db } from '../config/firebase';
 import { onAuthStateChanged, signInWithEmailAndPassword, signOut, sendPasswordResetEmail } from 'firebase/auth';
-import { doc, getDoc, setDoc, getDocs, collection, query, limit, where, addDoc, updateDoc, arrayUnion, getCountFromServer, increment } from 'firebase/firestore';
+import { doc, getDoc, setDoc, getDocs, collection, query, where, updateDoc, arrayUnion, getCountFromServer, increment, runTransaction } from 'firebase/firestore';
+import { dailyWordId, dailyWordAfterTap } from '../data/dailyVocabulary';
 import { BADGES } from '../data/badges';
 import { getUserCourses, COURSES } from '../data/courses';
 import { scheduleReview, DIFFICULT_LAPSES, studyDay, nextStreakGoal } from '../data/srs';
@@ -408,48 +409,36 @@ export function AuthProvider({ children }) {
     }
   };
 
-  // Adiciona uma palavra do Daily Content ao deck "Minhas Palavras Soltas" do aluno
-  const addWordToFlashcards = async (term, translation) => {
-    if (!currentUser) return false;
-    const cleanTerm = term.trim();
-
-    // Reaproveita a palavra se ela já existir no vocabulário global do mesmo curso
-    const wordSnap = await getDocs(query(collection(db, 'vocabulary_global'), where('course', '==', activeCourse), where('term', '==', cleanTerm)));
-    const existing = wordSnap.docs.find(d => (d.data().course || 'en') === activeCourse);
-    let wordId;
-    if (existing) {
-      wordId = existing.id;
-    } else {
-      const newWord = await addDoc(collection(db, 'vocabulary_global'), {
-        term: cleanTerm,
-        translation: translation.trim(),
-        tags: ['daily'],
-        course: activeCourse,
-        source: 'daily_content',
-        createdBy: currentUser.uid,
-        createdAt: new Date().toISOString()
-      });
-      wordId = newWord.id;
-    }
-
-    const assignSnap = await getDocs(query(
-      collection(db, 'vocab_assignments'),
-      where('studentId', '==', currentUser.uid),
-      where('type', '==', 'words'),
-      limit(1)
-    ));
-    if (!assignSnap.empty) {
-      await updateDoc(assignSnap.docs[0].ref, { wordIds: arrayUnion(wordId) });
-    } else {
-      await addDoc(collection(db, 'vocab_assignments'), {
-        studentId: currentUser.uid,
-        type: 'words',
-        deckId: null,
-        wordIds: [wordId],
-        createdAt: new Date().toISOString()
+  // Três consultas à mesma palavra/tradução salvam um card privado no curso do aluno.
+  // Não cria vocabulary_global, vocab_assignments ou conteúdo no admin.
+  const registerDailyWordTap = async (term, translation) => {
+    if (!currentUser || !['Fluency', 'Performance'].includes(userData?.plan)) return null;
+    const uid = currentUser.uid;
+    const course = activeCourse;
+    const id = await dailyWordId(course, term, translation);
+    const ref = doc(db, 'users', uid);
+    const entry = await runTransaction(db, async transaction => {
+      const snapshot = await transaction.get(ref);
+      if (!snapshot.exists()) throw new Error('Perfil indisponível');
+      const profile = snapshot.data();
+      if (!getUserCourses(profile).includes(course) || !['Fluency', 'Performance'].includes(profile.plan)) throw new Error('Curso indisponível');
+      const previous = profile.dailyVocabulary?.[course]?.[id];
+      if (previous?.taps >= 3) return previous;
+      const next = dailyWordAfterTap(previous, { id, term, translation, course });
+      transaction.set(ref, { dailyVocabulary: { [course]: { [id]: next } } }, { merge: true });
+      return next;
+    });
+    if (auth.currentUser?.uid === uid) {
+      setUserData(prev => {
+        if (!prev) return prev;
+        const existing = prev.dailyVocabulary?.[course]?.[id];
+        if ((existing?.taps || 0) >= entry.taps) return prev;
+        return { ...prev, dailyVocabulary: {
+          ...prev.dailyVocabulary, [course]: { ...prev.dailyVocabulary?.[course], [id]: entry }
+        } };
       });
     }
-    return true;
+    return entry;
   };
 
   // Recorde de um jogo (users/{uid}/game_scores/{gameId}). Jogar conta para o streak.
@@ -543,7 +532,7 @@ export function AuthProvider({ children }) {
     saveGameScore,
     getGameScores,
     recordReviewBatch,
-    addWordToFlashcards,
+    registerDailyWordTap,
     setStreakGoal
   };
 
