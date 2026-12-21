@@ -194,3 +194,37 @@
 :root[data-course="es"] .card-head{background:radial-gradient(ellipse at 100% 0%,rgba(217,103,69,.22),transparent 50%),linear-gradient(140deg,#351526,#4A1F2E)}
 :root[data-course="es"] .card-number{color:#F09A4A}
 :root.dark[data-course="es"] .feature-card strong,:root.dark[data-course="es"] .section-heading h2,:root.dark[data-course="es"] .extra-exercise-card h3,:root.dark[data-course="es"] .content-card h3,:root.dark[data-course="es"] .glos-word,:root.dark[data-course="es"] .vocab-word,:root.dark[data-course="es"] .card-cta,:root.dark[data-course="es"] .res-title{color:#FFF9F2}
+
+/* Vocabulário da Daily: popover compacto sobre o termo, sem cabeçalho de tradução. */
+.daily-vocab {
+  border-bottom: 0;
+  color: var(--text);
+  font-weight: 650;
+  text-decoration: underline var(--amber) 1.5px;
+  text-underline-offset: .18em;
+}
+.daily-vocab:hover, .daily-vocab:focus-visible, .daily-vocab[aria-expanded="true"] {
+  color: var(--text);
+  background: color-mix(in srgb, var(--amber) 18%, transparent);
+}
+.daily-vocab:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+.daily-word-popover {
+  position: fixed;
+  z-index: 1100;
+  display: grid;
+  gap: .25rem;
+  padding: .5rem .7rem;
+  width: max-content;
+  max-width: min(19rem, calc(100vw - 24px));
+  border-radius: .45rem;
+  background: #3D2645;
+  color: #fff;
+  box-shadow: 0 4px 14px #170e2b38;
+  font-size: .875rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.daily-word-popover strong { font-weight: 600; }
+.daily-word-progress { font-size: .7rem; font-weight: 600; color: #F0C87A; }
+:root[data-course="es"] .daily-word-popover { background: #D96745; color: #210E16; }
+:root[data-course="es"] .daily-word-progress { color: #210E16; }

@@ -9,6 +9,7 @@ import { inCourse, getLevelLabel } from '../../data/courses';
 import { getLatestNews, articleUrl, newsSiteUrl } from '../../services/newsService';
 import { REVIEW_BATCH_SIZE } from '../../data/srs';
 import { fetchByIds } from '../../services/firestoreHelpers';
+import { getSavedDailyWords } from '../../data/dailyVocabulary';
 import { getEpisodes } from '../../services/libraryCache';
 import { FEATURES } from '../../data/features';
 
@@ -48,6 +49,8 @@ function FeedCard({ kicker, title, text, cta, image, emoji, onClick, href }) {
 export default function HomeFeed({ onDueCount }) {
   const { userData, activeCourse, getDueFlashcards } = useAuth();
   const h = UI_TEXTS[activeCourse];
+  const dailyWords = getSavedDailyWords(userData, activeCourse);
+  const dailyKey = dailyWords.map(w => w.id).join(',');
   const navigate = useNavigate();
 
   const [news, setNews] = useState([]);
@@ -68,8 +71,10 @@ export default function HomeFeed({ onDueCount }) {
       setNews(latest);
 
       // Só conta palavras do curso ativo
-      const dueWords = await fetchByIds('vocabulary_global', due.map(d => d.wordId), activeCourse).catch(() => []);
-      const courseWordIds = new Set(dueWords.filter(w => inCourse(w, activeCourse)).map(w => w.id));
+      const personalIds = new Set(dailyWords.map(w => w.id));
+      const dueWords = await fetchByIds('vocabulary_global', due.map(d => d.wordId).filter(id => !personalIds.has(id)), activeCourse).catch(() => []);
+      if (!alive) return;
+      const courseWordIds = new Set([...personalIds, ...dueWords.filter(w => inCourse(w, activeCourse)).map(w => w.id)]);
       const count = due.filter(d => courseWordIds.has(d.wordId)).length;
       setDueCount(count);
       onDueCount?.(count);
@@ -82,7 +87,7 @@ export default function HomeFeed({ onDueCount }) {
     };
     load();
     return () => { alive = false; };
-  }, [activeCourse]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [activeCourse, dailyKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const hasFeed = news.length || episode || challenge;
 
