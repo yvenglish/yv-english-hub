@@ -16,6 +16,7 @@ import JourneyAdmin from '../components/admin/JourneyAdmin';
 import { TASK_TYPES } from '../data/production';
 import { COURSES, inCourse, getUserCourses } from '../data/courses';
 import { SUGGESTED_DECK_ICONS, getDeckIcon } from '../data/deckIcons';
+import { DAILY_LEVELS } from '../data/adaptiveDaily';
 import './AdminHub.css';
 
 // Jogos que a teacher pode desligar em cada deck
@@ -92,6 +93,7 @@ export default function AdminHub() {
   const [editingBankItem, setEditingBankItem] = useState(null);
   const [dailyTitle, setDailyTitle] = useState('');
   const [dailyTags, setDailyTags] = useState('');
+  const [dailyLevel, setDailyLevel] = useState('');
   const [dailyLearningGoal, setDailyLearningGoal] = useState('');
   const [dailyContent, setDailyContent] = useState('');
   const [dailyQuestions, setDailyQuestions] = useState([
@@ -411,7 +413,8 @@ export default function AdminHub() {
   const startEditBankItem = (item) => {
     setEditingBankItem(item);
     setDailyTitle(item.title || '');
-    setDailyTags(item.tags || '');
+    setDailyTags(Array.isArray(item.tags) ? item.tags.join(', ') : item.tags || '');
+    setDailyLevel(item.level || '');
     setDailyLearningGoal(item.learningGoal || '');
     setDailyContent(item.content || '');
     
@@ -441,7 +444,7 @@ export default function AdminHub() {
 
   const cancelEditBankItem = () => {
     setEditingBankItem(null);
-    setDailyTitle(''); setDailyTags(''); setDailyLearningGoal(''); setDailyContent('');
+    setDailyTitle(''); setDailyTags(''); setDailyLevel(''); setDailyLearningGoal(''); setDailyContent('');
     setDailyQuestions([{ question: '', optA: '', optB: '', optC: '', optD: '', correct: 'A' }]);
     setIsDailyModalOpen(false);
   };
@@ -466,6 +469,7 @@ export default function AdminHub() {
       const payload = {
         title: dailyTitle,
         tags: dailyTags,
+        level: dailyLevel,
         learningGoal: dailyLearningGoal,
         content: dailyContent,
         questions: dailyQuestions.map(q => ({
@@ -660,6 +664,7 @@ export default function AdminHub() {
             await addDoc(collection(db, 'daily_bank'), {
               title: item.title,
               tags: item.tags || '',
+              level: DAILY_LEVELS.includes(item.level) ? item.level : '',
               learningGoal: item.learningGoal || '',
               content: item.content,
               questions: item.questions || [],
@@ -907,6 +912,8 @@ export default function AdminHub() {
                     </div>
                   </div>
                   <p style={{ margin: 0, fontSize: '0.9rem' }}>{getBankItemTitle(a.contentId)}</p>
+                  {a.isAutoPilot && <small style={{ display: 'block', marginTop: 6, opacity: .85 }}>Auto-Pilot{a.autoPilotReason?.targetLevel ? ' · Nível-alvo ' + a.autoPilotReason.targetLevel : ''}{a.autoPilotReason?.review?.length ? ' · Reforço: ' + a.autoPilotReason.review.join(', ') : ''}{a.autoPilotReason?.focus?.length ? ' · Foco: ' + a.autoPilotReason.focus.join(', ') : ''}</small>}
+                  {a.status === 'completed' && a.totalQuestions > 0 && <small>{a.score}/{a.totalQuestions} acertos</small>}
                 </div>
               ))}
             </div>
@@ -1106,10 +1113,29 @@ export default function AdminHub() {
                     <label style={{ fontSize: '0.8rem', fontWeight: 'bold' }}>Dia de Vencimento da Mensalidade</label>
                     <input type="number" min="1" max="31" placeholder="Ex: 5" value={editingStudent.dueDate || ''} onChange={e => setEditingStudent({...editingStudent, dueDate: e.target.value})} style={{ width: '100%', padding: '10px', borderRadius: 8, border: '1px solid var(--line)', background: 'var(--bg)', color: 'var(--text)' }} />
                   </div>
+                  <div style={{ display: 'grid', gap: 10, border: '1px solid var(--line)', borderRadius: 12, padding: 14 }}>
+                    <b>Perfil pedagógico · Auto-Pilot</b>
+                    <small>Defina o nível e os temas prioritários de cada idioma. Use as mesmas tags do banco de Dailies.</small>
+                    {getUserCourses(editingStudent).map(course => {
+                      const profile = editingStudent.dailyProfile?.[course] || {};
+                      const change = patch => setEditingStudent(prev => ({ ...prev, dailyProfile: { ...prev.dailyProfile, [course]: { ...prev.dailyProfile?.[course], ...patch } } }));
+                      return <div key={course} style={{ display: 'grid', gap: 8 }}>
+                        <label>{COURSES[course].label} · Nível
+                          <select value={profile.level || ''} onChange={e => change({ level: e.target.value })} style={{ marginLeft: 8 }}>
+                            <option value="">Não definido</option>
+                            {DAILY_LEVELS.map(l => <option key={l}>{l}</option>)}
+                          </select>
+                        </label>
+                        <label>Temas / dificuldades
+                          <input style={{ width: '100%' }} value={profile.focusTags || ''} onChange={e => change({ focusTags: e.target.value })} placeholder="Ex.: present simple, work, travel" />
+                        </label>
+                      </div>;
+                    })}
+                  </div>
                   <JourneyAdmin key={editingStudent.id} student={editingStudent} onChange={setEditingStudent} />
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                       <div style={{ display: 'flex', gap: 10 }}>
-                        <button onClick={async () => { await updateDoc(doc(db, 'users', editingStudent.id), { name: editingStudent.name, plan: editingStudent.plan, active: editingStudent.active, dueDate: editingStudent.dueDate || null, courses: getUserCourses(editingStudent) }); setEditingStudent(null); fetchStudents(); }} style={{ padding: '10px 20px', background: 'var(--purple)', color: '#fff', border: 'none', borderRadius: 8, cursor: 'pointer', fontWeight: 'bold' }}>Salvar</button>
+                        <button onClick={async () => { await updateDoc(doc(db, 'users', editingStudent.id), { name: editingStudent.name, plan: editingStudent.plan, active: editingStudent.active, dueDate: editingStudent.dueDate || null, courses: getUserCourses(editingStudent), dailyProfile: editingStudent.dailyProfile || {} }); setEditingStudent(null); fetchStudents(); }} style={{ padding: '10px 20px', background: 'var(--purple)', color: '#fff', border: 'none', borderRadius: 8, cursor: 'pointer', fontWeight: 'bold' }}>Salvar</button>
                       <button onClick={() => setEditingStudent(null)} style={{ padding: '10px 20px', background: 'transparent', border: '1px solid var(--line)', color: 'var(--text)', borderRadius: 8, cursor: 'pointer' }}>Cancelar</button>
                     </div>
                     <button onClick={() => setStudentToDelete(editingStudent)} style={{ padding: '10px 20px', background: 'transparent', border: '1px solid red', color: 'red', borderRadius: 8, cursor: 'pointer', fontWeight: 'bold' }}>Excluir Aluno</button>
@@ -1325,6 +1351,10 @@ export default function AdminHub() {
                       <input type="text" value={dailyTitle} onChange={e => setDailyTitle(e.target.value)} placeholder="Título" style={{ flex: 1, padding: '10px', borderRadius: 8, border: '1px solid var(--line)' }} />
                       <input type="text" value={dailyTags} onChange={e => setDailyTags(e.target.value)} placeholder="Tags (ex: to be, past)" style={{ flex: 1, padding: '10px', borderRadius: 8, border: '1px solid var(--line)' }} />
                     </div>
+                    <label>Nível do texto (CEFR) <select value={dailyLevel} onChange={e => setDailyLevel(e.target.value)}>
+                      <option value="">Não definido</option>
+                      {DAILY_LEVELS.map(l => <option key={l}>{l}</option>)}
+                    </select></label>
                     <input type="text" value={dailyLearningGoal} onChange={e => setDailyLearningGoal(e.target.value)} placeholder="Learning Goal (ex: Talk about coworkers) - Visível só para admin" style={{ width: '100%', padding: '10px', borderRadius: 8, border: '1px solid var(--line)' }} />
                     <textarea value={dailyContent} onChange={e => setDailyContent(e.target.value)} rows="12" placeholder="Texto base da lição..." style={{ width: '100%', padding: '10px', borderRadius: 8, border: '1px solid var(--line)' }}></textarea>
 
@@ -1367,11 +1397,11 @@ export default function AdminHub() {
 
                 <div style={{ display: 'grid', gap: 14 }}>
                   <input type="text" placeholder="Buscar no banco (título, tag ou objetivo)..." value={dailySearch} onChange={e => setDailySearch(e.target.value)} style={{ width: '100%', padding: '12px', borderRadius: 8, border: '1px solid var(--line)', background: 'var(--bg)', color: 'var(--text)', marginBottom: 5 }} />
-                  {bankItems.filter(item => (item.title || '').toLowerCase().includes(dailySearch.toLowerCase()) || (item.tags || '').toLowerCase().includes(dailySearch.toLowerCase()) || (item.learningGoal || '').toLowerCase().includes(dailySearch.toLowerCase())).map(item => (
+                  {bankItems.filter(item => (item.title || '').toLowerCase().includes(dailySearch.toLowerCase()) || String(item.tags || '').toLowerCase().includes(dailySearch.toLowerCase()) || (item.learningGoal || '').toLowerCase().includes(dailySearch.toLowerCase())).map(item => (
                     <div key={item.id} style={{ padding: 20, background: 'var(--paper)', border: '1px solid var(--line)', borderRadius: 16 }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                         <div>
-                          <span style={{ fontSize: '0.7rem', background: 'rgba(200, 136, 58, 0.15)', padding: '2px 8px', borderRadius: 99, color: 'var(--amber)', fontWeight: 'bold' }}>{item.tags}</span>
+                          <span style={{ fontSize: '0.7rem', background: 'rgba(200, 136, 58, 0.15)', padding: '2px 8px', borderRadius: 99, color: 'var(--amber)', fontWeight: 'bold' }}>{Array.isArray(item.tags) ? item.tags.join(", ") : item.tags}{item.level ? " · " + item.level : ""}</span>
                           <h3 style={{ margin: '8px 0 4px' }}>{item.title}</h3>
                           {item.learningGoal && <p style={{ fontSize: '0.85rem', color: 'var(--plum)', margin: '0 0 8px', fontWeight: 'bold' }}>🎯 {item.learningGoal}</p>}
                           <p style={{ fontSize: '0.85rem', color: 'var(--muted)', margin: 0 }}>{item.questions ? item.questions.length : 1} pergunta(s)</p>

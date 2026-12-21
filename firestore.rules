@@ -52,7 +52,7 @@ service cloud.firestore {
       allow update: if isTeacher()
         || (student() && uid() == userId
             && !request.resource.data.diff(resource.data).affectedKeys()
-                 .hasAny(['role', 'plan', 'active', 'dueDate', 'courses', 'email', 'name', 'createdAt']));
+                 .hasAny(['role', 'plan', 'active', 'dueDate', 'courses', 'email', 'name', 'createdAt', 'dailyProfile']));
 
       allow delete: if isTeacher();
 

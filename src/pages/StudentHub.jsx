@@ -3,19 +3,20 @@ import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { db } from '../config/firebase';
-import { collection, query, where, getDocs, doc, updateDoc, setDoc, arrayUnion, arrayRemove } from 'firebase/firestore';
+import { collection, query, where, getDocs, doc, setDoc } from 'firebase/firestore';
 import { requestNotificationPermission } from '../services/notificationService';
 import WeekTask from '../components/production/WeekTask';
 import HomeFeed from '../components/home/HomeFeed';
 import { inCourse } from '../data/courses';
 import { studyDay } from '../data/srs';
+import { pickAdaptiveDaily } from '../data/adaptiveDaily';
 import { pickDailyAssignment } from '../data/dailyRules';
 import { UI_TEXTS } from '../data/uiTexts';
 import DailyWordPopover from '../components/daily/DailyWordPopover';
 import { findDailyWord, DAILY_TAPS_REQUIRED } from '../data/dailyVocabulary';
 
 export default function StudentHub() {
-  const { currentUser, userData, logout, recordDailyCompletion, registerDailyWordTap, activeCourse, activeCourseInfo, reviewBatchesToday, awardXp } = useAuth();
+  const { currentUser, userData, logout, recordDailyCompletion, registerDailyWordTap, activeCourse, activeCourseInfo, reviewBatchesToday, toggleExtraCompleted } = useAuth();
   const h = UI_TEXTS[activeCourse];
   const { theme, toggleTheme } = useTheme();
   const navigate = useNavigate();
@@ -154,13 +155,8 @@ export default function StudentHub() {
   const handleToggleExtraCompleted = async (contentId) => {
     const isCompleted = localCompletedExtras.includes(contentId);
     try {
-      await updateDoc(doc(db, 'users', currentUser.uid), {
-        completedExtraContents: isCompleted ? arrayRemove(contentId) : arrayUnion(contentId)
-      });
-      setLocalCompletedExtras(prev => 
-        isCompleted ? prev.filter(id => id !== contentId) : [...prev, contentId]
-      );
-      if (!isCompleted) await awardXp(['extra_content'], `extra:${contentId}`);
+      await toggleExtraCompleted(contentId, !isCompleted);
+      setLocalCompletedExtras(prev => isCompleted ? prev.filter(id => id !== contentId) : [...new Set([...prev, contentId])]);
     } catch (err) { console.error(err); }
   };
 
@@ -185,13 +181,13 @@ export default function StudentHub() {
       const valid = assignments.filter(a => bankById.has(a.contentId));
       let { target, pendingTodayCount, needsAutopilot } = pickDailyAssignment(valid, today, { course: activeCourse, advance });
       if (needsAutopilot) {
-        const used = new Set(assignments.map(a => a.contentId));
-        const picked = bank.find(item => !used.has(item.id));
+        const selection = pickAdaptiveDaily(bank, assignments, { course: activeCourse, profile: userData?.dailyProfile?.[activeCourse], today });
+        const picked = selection?.item;
         if (picked) {
           const id = `auto_${currentUser.uid}_${activeCourse}_${today}`;
           const payload = {
             studentId: currentUser.uid, contentId: picked.id, scheduledDate: today,
-            status: 'pending', course: activeCourse, createdAt: new Date().toISOString(), isAutoPilot: true
+            status: 'pending', course: activeCourse, createdAt: new Date().toISOString(), isAutoPilot: true, autoPilotReason: selection.reason
           };
           // ID único por aluno, curso e dia, inclusive em abas concorrentes.
           try {
@@ -209,7 +205,7 @@ export default function StudentHub() {
       }
       if (!isCurrent()) return;
       const details = target ? { ...bankById.get(target.contentId) } : null;
-      if (details && !details.questions && details.question) {
+      if (details && !details.questions?.length && details.question) {
         details.questions = [{ questionText: details.question, options: details.options, correctOption: details.correctOption }];
       }
       setDailyResult({ scope, assignment: target, details, pendingTodayCount, loading: false, error: false });
@@ -298,34 +294,19 @@ export default function StudentHub() {
     const scope = dailyScope;
     dailyAnswerRef.current = scope;
     setDailyLoading(true);
-    const newAnswers = { ...(dailyAssignment.studentAnswers || {}), [questionIndex]: optionKey };
     const questionsList = dailyContentDetails.questions || [];
-    const isFinished = questionsList.length > 0 && Object.keys(newAnswers).length === questionsList.length;
     try {
-      const updateData = { studentAnswers: newAnswers };
-      if (isFinished) {
-        updateData.status = 'completed';
-        updateData.completedAt = new Date().toISOString();
-        updateData.score = questionsList.filter((q, idx) => newAnswers[idx] === q.correctOption).length;
-        updateData.totalQuestions = questionsList.length;
-      }
-      await updateDoc(doc(db, 'daily_assignments', dailyAssignment.id), updateData);
+      const result = await recordDailyCompletion(dailyAssignment.id, questionsList, questionIndex, optionKey);
+      const finished = result.assignment.status === 'completed';
       if (dailyScopeRef.current === scope) {
         setDailyResult(prev => prev?.scope === scope ? {
-          ...prev, assignment: { ...dailyAssignment, ...updateData },
-          pendingTodayCount: Math.max(0, (prev.pendingTodayCount || 0) - (isFinished && dailyAssignment.scheduledDate === dailyDay ? 1 : 0))
+          ...prev, assignment: result.assignment,
+          pendingTodayCount: Math.max(0, (prev.pendingTodayCount || 0) - (finished && dailyAssignment.scheduledDate === dailyDay ? 1 : 0))
         } : prev);
-      }
-      if (isFinished) {
-        let reached = false;
-        try {
-          const result = await recordDailyCompletion();
-          reached = result?.goalJustReached || false;
-        } catch (err) { console.error('Erro ao registrar o progresso da Daily:', err); }
-        if (dailyScopeRef.current === scope) {
+        if (finished) {
           await fetchDailyAssignment();
           if (dailyScopeRef.current === scope) {
-            if (reached) setShowGoalModal(true);
+            if (result.goalJustReached) setShowGoalModal(true);
             else setShowCompleteModal(true);
           }
         }

@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { doc, getDoc } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { db, storage } from '../../config/firebase';
 import { useAuth } from '../../context/AuthContext';
@@ -12,7 +12,7 @@ const titleStyle = { fontSize: '0.9rem', textTransform: 'uppercase', color: 'var
 // Tarefa de produção da semana: o aluno responde por escrito e/ou em áudio e a teacher corrige.
 // O documento em "submissions" usa o mesmo id da semana (cada semana é de um aluno só).
 export default function WeekTask({ week }) {
-  const { currentUser, userData, recordStudy, activeCourseInfo, activeCourse } = useAuth();
+  const { currentUser, userData, submitWeekTask, activeCourseInfo, activeCourse } = useAuth();
   const h = UI_TEXTS[activeCourse];
   const task = week.task;
   const needsText = task?.type !== 'audio';
@@ -128,9 +128,8 @@ export default function WeekTask({ week }) {
         status: 'submitted',
         submittedAt: new Date().toISOString()
       };
-      await setDoc(doc(db, 'submissions', week.id), payload);
+      await submitWeekTask(payload);
       setSubmission(payload);
-      await recordStudy(1, {}, { actions: ['week_task'], claim: `task:${week.id}` });
     } catch (err) {
       console.error(err);
       alert(h.sendError);

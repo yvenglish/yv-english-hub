@@ -4,7 +4,7 @@ import { getLevelLabel } from '../../data/courses';
 import { useAuth } from '../../context/AuthContext';
 
 export default function EpisodePlayer({ episode, onBack, isFavorite, isCompleted, onToggleFavorite, onToggleProgress }) {
-  const { userData, recordStudy, saveLibraryAnswers, activeCourse, activeCourseInfo } = useAuth();
+  const { userData, saveLibraryAnswers, activeCourse, activeCourseInfo } = useAuth();
   const t = activeCourseInfo.ui;
   const [showSummaryPt, setShowSummaryPt] = useState(false);
   const [isFloating, setIsFloating] = useState(false);
@@ -68,13 +68,7 @@ export default function EpisodePlayer({ episode, onBack, isFavorite, isCompleted
       const result = await saveLibraryAnswers(episode, answers);
       setSubmission(result.submission);
       setAnswers(restoreLibraryAnswers(episode.questions, result.submission));
-      // O envio fica salvo mesmo se a atualização do streak falhar.
-      if (result.first) {
-        try {
-          const study = await recordStudy(7);
-          if (study?.newStreak !== undefined) setLocalStreak(study.newStreak);
-        } catch (err) { console.error('Erro no streak da Biblioteca:', err); }
-      }
+      if (result.newStreak !== undefined) setLocalStreak(result.newStreak);
       setShowGoalModal(true);
     } catch (err) {
       console.error('Erro ao salvar respostas da Biblioteca:', err);
