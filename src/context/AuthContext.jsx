@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import { auth, db } from '../config/firebase';
 import { onAuthStateChanged, signInWithEmailAndPassword, signOut, sendPasswordResetEmail } from 'firebase/auth';
 import { doc, getDoc, setDoc, getDocs, collection, query, where, updateDoc, arrayUnion, getCountFromServer, increment, runTransaction } from 'firebase/firestore';
+import { buildLibrarySubmission, getLibrarySubmission } from '../data/libraryAnswers';
 import { dailyWordId, dailyWordAfterTap } from '../data/dailyVocabulary';
 import { BADGES } from '../data/badges';
 import { getUserCourses, COURSES } from '../data/courses';
@@ -409,6 +410,34 @@ export function AuthProvider({ children }) {
     }
   };
 
+  // Usa o documento privado do aluno; as regras existentes já autorizam aluno e teacher.
+  const saveLibraryAnswers = async (episode, answers) => {
+    if (!currentUser) throw new Error('Sessão indisponível');
+    const uid = currentUser.uid;
+    const course = activeCourse;
+    const ref = doc(db, 'users', uid);
+    const result = await runTransaction(db, async transaction => {
+      const snapshot = await transaction.get(ref);
+      const profile = snapshot.data();
+      if (!snapshot.exists() || profile.active !== true || !getUserCourses(profile).includes(course)) throw new Error('Curso indisponível');
+      const previous = getLibrarySubmission(profile, course, episode.id);
+      const submission = buildLibrarySubmission({ episode, course, answers, now: new Date().toISOString(), previous });
+      transaction.set(ref, { libraryAnswers: { [course]: { [episode.id]: submission } } }, { merge: true });
+      return { submission, first: !previous };
+    });
+    if (auth.currentUser?.uid === uid) {
+      setUserData(prev => {
+        if (!prev) return prev;
+        const existing = getLibrarySubmission(prev, course, episode.id);
+        if (existing?.submittedAt > result.submission.submittedAt) return prev;
+        return { ...prev, libraryAnswers: {
+          ...prev.libraryAnswers, [course]: { ...prev.libraryAnswers?.[course], [episode.id]: result.submission }
+        } };
+      });
+    }
+    return result;
+  };
+
   // Três consultas à mesma palavra/tradução salvam um card privado no curso do aluno.
   // Não cria vocabulary_global, vocab_assignments ou conteúdo no admin.
   const registerDailyWordTap = async (term, translation) => {
@@ -533,6 +562,7 @@ export function AuthProvider({ children }) {
     getGameScores,
     recordReviewBatch,
     registerDailyWordTap,
+    saveLibraryAnswers,
     setStreakGoal
   };
 

@@ -3,6 +3,7 @@ import { db } from '../../config/firebase';
 import { collection, getDocs, doc, updateDoc, addDoc, deleteDoc, writeBatch } from 'firebase/firestore';
 import { EPISODES as STATIC_EPISODES } from '../../data/libraryData';
 import AdminModal from './AdminModal';
+import LibraryResponsesAdmin from './LibraryResponsesAdmin';
 
 import { inCourse } from '../../data/courses';
 
@@ -10,6 +11,7 @@ export default function LibraryAdminTab({ setLoading, adminCourse }) {
   const [episodes, setEpisodes] = useState([]);
   const [editingEpisode, setEditingEpisode] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [showResponses, setShowResponses] = useState(false);
 
   // Form states
   const [title, setTitle] = useState('');
@@ -145,8 +147,9 @@ export default function LibraryAdminTab({ setLoading, adminCourse }) {
     <section>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
         <h2>Biblioteca (Episódios & PDFs)</h2>
-        <div style={{ display: 'flex', gap: 10 }}>
-          <button onClick={() => startEdit()} style={{ padding: '8px 16px', background: 'var(--amber)', color: '#fff', border: 'none', borderRadius: 8, fontWeight: 'bold', cursor: 'pointer' }}>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+          <button onClick={() => setShowResponses(v => !v)} style={{ padding: '8px 16px', background: 'var(--plum)', color: '#fff', border: 'none', borderRadius: 8, fontWeight: 'bold', cursor: 'pointer' }}>{showResponses ? 'Ver episódios' : 'Respostas dos alunos'}</button>
+          <button onClick={() => { setShowResponses(false); startEdit(); }} style={{ padding: '8px 16px', background: 'var(--amber)', color: '#fff', border: 'none', borderRadius: 8, fontWeight: 'bold', cursor: 'pointer' }}>
             + Novo Conteúdo
           </button>
           {episodes.length === 0 && (
@@ -157,6 +160,7 @@ export default function LibraryAdminTab({ setLoading, adminCourse }) {
         </div>
       </div>
 
+      {showResponses ? <LibraryResponsesAdmin course={adminCourse} /> : <>
       <div style={{ marginBottom: 20 }}>
         <input 
           type="text" 
@@ -273,6 +277,7 @@ export default function LibraryAdminTab({ setLoading, adminCourse }) {
           </div>
         ))}
       </div>
+      </>}
     </section>
   );
 }

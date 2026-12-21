@@ -27,7 +27,8 @@ export const COURSES = {
       theaterOn: '🎬 Theater Mode', theaterOff: '🎬 Exit Theater', playerPinned: 'Player is pinned.',
       tags: 'TAGS', vocabulary: 'VOCABULARY', vocabularyHint: 'Key Words (Click to Flip)', clickToReveal: 'Click to reveal',
       transcript: 'TRANSCRIPT (SCREENPLAY FORMAT)', questions: 'QUESTIONS', sendAnswers: 'Send your answers',
-      name: 'Name', submitAnswers: 'Submit Answers', excellent: 'Excellent!'
+      name: 'Name', submitAnswers: 'Submit Answers', excellent: 'Excellent!',
+      librarySaving: 'Saving...', librarySaved: 'Answers saved and sent to Teacher Yas.', libraryResubmit: 'Update answers', libraryEmpty: 'Write at least one answer before submitting.', librarySaveError: 'Your answers could not be saved. Please try again.', librarySentOn: 'Last submission', libraryTeacherHint: 'Your answers will be available to Teacher Yas.', libraryClose: 'Close'
     }
   },
   es: {
@@ -56,7 +57,8 @@ export const COURSES = {
       theaterOn: '🎬 Modo cine', theaterOff: '🎬 Salir del modo cine', playerPinned: 'El reproductor está fijado.',
       tags: 'ETIQUETAS', vocabulary: 'VOCABULARIO', vocabularyHint: 'Palabras clave (haz clic para girar)', clickToReveal: 'Haz clic para ver',
       transcript: 'TRANSCRIPCIÓN', questions: 'PREGUNTAS', sendAnswers: 'Envía tus respuestas',
-      name: 'Nombre', submitAnswers: 'Enviar respuestas', excellent: '¡Excelente!'
+      name: 'Nombre', submitAnswers: 'Enviar respuestas', excellent: '¡Excelente!',
+      librarySaving: 'Guardando...', librarySaved: 'Respuestas guardadas y enviadas a la profe Yas.', libraryResubmit: 'Actualizar respuestas', libraryEmpty: 'Escribe al menos una respuesta antes de enviar.', librarySaveError: 'No se pudieron guardar las respuestas. Inténtalo de nuevo.', librarySentOn: 'Último envío', libraryTeacherHint: 'Tus respuestas estarán disponibles para la profe Yas.', libraryClose: 'Cerrar'
     }
   }
 };
