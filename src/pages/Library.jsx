@@ -77,9 +77,10 @@ export default function Library() {
     return result;
   }, [episodes, search, filter, favorites, activeCourse]);
 
-  if (selectedEpisode) {
+  if (selectedEpisode && (selectedEpisode.course || 'en') === activeCourse) {
     return (
-      <EpisodePlayer 
+      <EpisodePlayer
+        key={`${activeCourse}:${selectedEpisode.id}`}
         episode={selectedEpisode} 
         onBack={() => {
           setSelectedEpisode(null);

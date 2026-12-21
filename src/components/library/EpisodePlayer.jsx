@@ -1,14 +1,20 @@
 import { useState, useRef, useMemo } from 'react';
+import { getLibrarySubmission, restoreLibraryAnswers, MAX_LIBRARY_ANSWER_LENGTH } from '../../data/libraryAnswers';
 import { getLevelLabel } from '../../data/courses';
 import { useAuth } from '../../context/AuthContext';
 
 export default function EpisodePlayer({ episode, onBack, isFavorite, isCompleted, onToggleFavorite, onToggleProgress }) {
-  const { userData, recordStudy, activeCourse, activeCourseInfo } = useAuth();
+  const { userData, recordStudy, saveLibraryAnswers, activeCourse, activeCourseInfo } = useAuth();
   const t = activeCourseInfo.ui;
   const [showSummaryPt, setShowSummaryPt] = useState(false);
   const [isFloating, setIsFloating] = useState(false);
   const [flippedVocab, setFlippedVocab] = useState({});
-  const [answers, setAnswers] = useState({});
+  const stored = getLibrarySubmission(userData, activeCourse, episode.id);
+  const [answers, setAnswers] = useState(() => restoreLibraryAnswers(episode.questions, stored));
+  const [submission, setSubmission] = useState(stored);
+  const [sending, setSending] = useState(false);
+  const [saveError, setSaveError] = useState('');
+  const sendingRef = useRef(false);
   const [showGoalModal, setShowGoalModal] = useState(false);
   const [localStreak, setLocalStreak] = useState(null);
   
@@ -50,14 +56,35 @@ export default function EpisodePlayer({ episode, onBack, isFavorite, isCompleted
   };
 
   const handleSubmit = async () => {
-    if (userData) {
-      const { newStreak } = await recordStudy(7); // Conta 7 pontos simbólicos para garantir o streak diário
-      if (newStreak !== undefined) {
-        setLocalStreak(newStreak);
-      }
+    if (sendingRef.current) return;
+    if (!Object.values(answers).some(answer => answer.trim())) {
+      setSaveError(t.libraryEmpty);
+      return;
     }
-    setShowGoalModal(true);
+    sendingRef.current = true;
+    setSending(true);
+    setSaveError('');
+    try {
+      const result = await saveLibraryAnswers(episode, answers);
+      setSubmission(result.submission);
+      setAnswers(restoreLibraryAnswers(episode.questions, result.submission));
+      // O envio fica salvo mesmo se a atualização do streak falhar.
+      if (result.first) {
+        try {
+          const study = await recordStudy(7);
+          if (study?.newStreak !== undefined) setLocalStreak(study.newStreak);
+        } catch (err) { console.error('Erro no streak da Biblioteca:', err); }
+      }
+      setShowGoalModal(true);
+    } catch (err) {
+      console.error('Erro ao salvar respostas da Biblioteca:', err);
+      setSaveError(t.librarySaveError);
+    } finally {
+      sendingRef.current = false;
+      setSending(false);
+    }
   };
+
 
   return (
     <div style={{ maxWidth: 1100, margin: '0 auto', width: '100%', padding: '40px 20px', fontFamily: '"Inter", sans-serif' }}>
@@ -67,9 +94,9 @@ export default function EpisodePlayer({ episode, onBack, isFavorite, isCompleted
           <div style={{ background: 'var(--paper)', width: '100%', maxWidth: 450, borderRadius: 28, overflow: 'hidden', position: 'relative', border: '1px solid #A78BFA', textAlign: 'center', padding: '50px 40px', boxShadow: '0 20px 60px rgba(167, 139, 250, 0.2)' }}>
             <span style={{ fontSize: '5rem', display: 'block', margin: '0 auto 15px', animation: 'bounce 1s infinite' }}>🎉</span>
             <h2 style={{ fontFamily: '"Playfair Display", serif', fontSize: '2.5rem', color: '#A78BFA', marginBottom: 15, lineHeight: 1.1 }}>{t.excellent}</h2>
-            <p style={{ color: 'var(--text)', fontSize: '1.1rem', lineHeight: 1.6, marginBottom: 10 }}>Suas respostas foram enviadas com sucesso para a Teacher Yas.</p>
+            <p style={{ color: 'var(--text)', fontSize: '1.1rem', lineHeight: 1.6, marginBottom: 10 }}>{t.librarySaved}</p>
             <p style={{ color: 'var(--muted)', fontSize: '0.95rem', marginBottom: 30 }}>Você está em um streak de <strong>{localStreak ?? userData?.currentStreak ?? 0} dias</strong>. Continue assim!</p>
-            <button onClick={() => setShowGoalModal(false)} style={{ padding: '16px 28px', background: '#A78BFA', color: '#0d071a', border: 'none', borderRadius: 999, fontWeight: 800, fontSize: '1.1rem', width: '100%', cursor: 'pointer', transition: '0.2s' }}>Fechar</button>
+            <button onClick={() => setShowGoalModal(false)} style={{ padding: '16px 28px', background: '#A78BFA', color: '#0d071a', border: 'none', borderRadius: 999, fontWeight: 800, fontSize: '1.1rem', width: '100%', cursor: 'pointer', transition: '0.2s' }}>{t.libraryClose}</button>
           </div>
         </div>
       )}
@@ -330,10 +357,7 @@ export default function EpisodePlayer({ episode, onBack, isFavorite, isCompleted
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
                   <div style={{ background: '#FAFAFA', border: '1px solid #E2E8F0', borderRadius: 24, padding: '30px', display: 'flex', flexDirection: 'column', gap: 12 }}>
                     <label style={{ fontWeight: 900, color: '#1E293B', fontSize: '1rem' }}>{t.name}</label>
-                    <textarea 
-                      rows={1}
-                      style={{ width: '100%', border: '1px solid #CBD5E1', borderRadius: 12, padding: 16, background: '#F8FAFC', fontSize: '1rem', outline: 'none', resize: 'vertical', color: '#1E293B' }}
-                    />
+                    <div style={{ color: '#1E293B' }}>{userData?.name || ''}</div>
                   </div>
 
                   {(episode.questions || []).map((q, i) => (
@@ -344,7 +368,9 @@ export default function EpisodePlayer({ episode, onBack, isFavorite, isCompleted
                       <textarea 
                         rows={3}
                         value={answers[i] || ''}
-                        onChange={(e) => setAnswers({ ...answers, [i]: e.target.value })}
+                        maxLength={MAX_LIBRARY_ANSWER_LENGTH}
+                        disabled={sending}
+                        onChange={(e) => { setAnswers(prev => ({ ...prev, [i]: e.target.value })); setSaveError(''); }}
                         style={{ width: '100%', border: '1px solid #CBD5E1', borderRadius: 12, padding: 16, background: '#F8FAFC', fontSize: '1rem', outline: 'none', resize: 'vertical', color: '#1E293B' }}
                       />
                     </div>
@@ -353,14 +379,16 @@ export default function EpisodePlayer({ episode, onBack, isFavorite, isCompleted
 
                 <button 
                   onClick={handleSubmit}
+                  disabled={sending}
                   style={{ width: '100%', background: '#442b79', color: '#fff', padding: 20, borderRadius: 20, border: 'none', marginTop: 24, fontSize: '1.1rem', fontWeight: 800, cursor: 'pointer', transition: '0.2s', boxShadow: '0 8px 20px rgba(68, 43, 121, 0.2)' }}
                   onMouseEnter={e => e.currentTarget.style.transform = 'scale(1.01)'}
                   onMouseLeave={e => e.currentTarget.style.transform = 'scale(1)'}
                 >
-                  {t.submitAnswers}
+                  {sending ? t.librarySaving : submission ? t.libraryResubmit : t.submitAnswers}
                 </button>
-                <p style={{ textAlign: 'center', color: '#94A3B8', fontSize: '0.9rem', marginTop: 12 }}>
-                  Your answers will be sent to Teacher Yas.
+                {saveError && <p role="alert" style={{ textAlign: 'center', color: '#D96745', marginTop: 12 }}>{saveError}</p>}
+                <p role="status" style={{ textAlign: 'center', color: 'var(--muted)', fontSize: '0.9rem', marginTop: 12 }}>
+                  {submission ? `${t.librarySentOn}: ${new Date(submission.submittedAt).toLocaleString(activeCourse === 'es' ? 'es-ES' : 'pt-BR')}` : t.libraryTeacherHint}
                 </p>
               </div>
             </>
