@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import { db } from '../config/firebase';
-import { collection, getDocs, query, where, doc, updateDoc, addDoc, deleteDoc, setDoc } from 'firebase/firestore';
+import { collection, getDocs, getDoc, query, where, doc, updateDoc, addDoc, deleteDoc, setDoc } from 'firebase/firestore';
 import LibraryAdminTab from '../components/admin/LibraryAdminTab';
 import VoiceLabAdminTab from '../components/admin/VoiceLabAdminTab';
 import ExtraContentAdminTab from '../components/admin/ExtraContentAdminTab';
@@ -135,6 +135,11 @@ export default function AdminHub() {
   const [studentAssignments, setStudentAssignments] = useState([]);
 
   useEffect(() => {
+    setScheduleStudents([]);
+    setScheduleContentId('');
+    setStudentAssignments([]);
+    setConflictModalOpen(false);
+    setConflictData(null);
     fetchStudents();
     fetchGlobalAssignments();
     fetchWeeks();
@@ -267,7 +272,7 @@ export default function AdminHub() {
     try {
       const q = query(collection(db, 'daily_assignments'), where('studentId', '==', scheduleStudents[0]));
       const snap = await getDocs(q);
-      setStudentAssignments(snap.docs.map(doc => ({ id: doc.id, ...doc.data() })));
+      setStudentAssignments(snap.docs.map(doc => ({ id: doc.id, ...doc.data() })).filter(a => inCourse(a, adminCourse)));
     } catch (err) { console.error(err); }
     setLoading(false);
   };
@@ -493,6 +498,19 @@ export default function AdminHub() {
   const executeSchedule = async (studentsList, contentId, date) => {
     setLoading(true);
     try {
+      const content = await getDoc(doc(db, 'daily_bank', contentId));
+      if (!content.exists() || !inCourse(content.data(), adminCourse)) {
+        alert('O conteúdo selecionado não pertence a este idioma. Selecione novamente.');
+        setScheduleContentId('');
+        return;
+      }
+      for (const studentId of studentsList) {
+        const student = await getDoc(doc(db, 'users', studentId));
+        if (!student.exists() || !getUserCourses(student.data()).includes(adminCourse)) {
+          alert('Um aluno selecionado não está matriculado neste idioma. Revise a seleção.');
+          return;
+        }
+      }
       for (const studentId of studentsList) {
         const payload = {
           studentId,
@@ -509,9 +527,11 @@ export default function AdminHub() {
       setScheduleDate(''); setScheduleContentId('');
       if (studentsList.length === 1) fetchAssignments();
       fetchGlobalAssignments();
-    } catch (err) { console.error(err); }
-    setLoading(false);
-    setConflictModalOpen(false);
+    } catch (err) { console.error(err); alert('Não foi possível concluir o agendamento.'); }
+    finally {
+      setLoading(false);
+      setConflictModalOpen(false);
+    }
   };
 
   const handleScheduleAssignment = async () => {
@@ -519,7 +539,7 @@ export default function AdminHub() {
     
     const conflicts = [];
     for (const studentId of scheduleStudents) {
-      const existing = globalAssignments.find(a => a.studentId === studentId && a.scheduledDate === scheduleDate);
+      const existing = globalAssignments.find(a => a.studentId === studentId && a.scheduledDate === scheduleDate && inCourse(a, adminCourse));
       if (existing) {
         const studentObj = students.find(s => s.id === studentId);
         conflicts.push(studentObj ? studentObj.name : studentId);
@@ -1395,7 +1415,7 @@ export default function AdminHub() {
                   <>
                     <div className="admin-flex-row" style={{ padding: 20, border: '1px dashed var(--plum)', borderRadius: 16, marginBottom: 30 }}>
                       <div style={{ flex: 1 }}><label>Data</label><input id="scheduleDateInput" type="date" value={scheduleDate} onChange={e => setScheduleDate(e.target.value)} style={{ width: '100%', padding: '10px', borderRadius: 8, border: '1px solid var(--line)' }} /></div>
-                      <div style={{ flex: 2 }}><label>Conteúdo</label><select value={scheduleContentId} onChange={e => setScheduleContentId(e.target.value)} style={{ width: '100%', padding: '10px', borderRadius: 8, border: '1px solid var(--line)' }}><option value="">Selecione...</option>{bankItems.map(i => <option key={i.id} value={i.id}>{i.title}</option>)}</select></div>
+                      <div style={{ flex: 2 }}><label>Conteúdo</label><select value={scheduleContentId} onChange={e => setScheduleContentId(e.target.value)} style={{ width: '100%', padding: '10px', borderRadius: 8, border: '1px solid var(--line)' }}><option value="">Selecione...</option>{bankItems.filter(i => inCourse(i, adminCourse)).map(i => <option key={i.id} value={i.id}>{i.title}</option>)}</select></div>
                       <button disabled={loading} onClick={handleScheduleAssignment} style={{ padding: '10px 20px', background: 'var(--plum)', color: '#fff', border: 'none', borderRadius: 8, fontWeight: 'bold', cursor: 'pointer', height: 40 }}>Agendar</button>
                     </div>
 

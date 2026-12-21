@@ -3,7 +3,7 @@ import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { db } from '../config/firebase';
-import { collection, query, where, getDocs, doc, updateDoc, getDoc, addDoc, arrayUnion, arrayRemove, deleteDoc } from 'firebase/firestore';
+import { collection, query, where, getDocs, doc, updateDoc, setDoc, arrayUnion, arrayRemove } from 'firebase/firestore';
 import { requestNotificationPermission } from '../services/notificationService';
 import WeekTask from '../components/production/WeekTask';
 import HomeFeed from '../components/home/HomeFeed';
@@ -23,18 +23,23 @@ export default function StudentHub() {
   const [selectedWeek, setSelectedWeek] = useState(null);
 
   // Daily Content State
-  const [dailyAssignment, setDailyAssignment] = useState(null);
-  const [dailyContentDetails, setDailyContentDetails] = useState(null);
+  const [dailyDay, setDailyDay] = useState(() => studyDay());
+  const dailyScope = JSON.stringify([currentUser?.uid, activeCourse, dailyDay, userData?.plan]);
+  const dailyScopeRef = useRef(dailyScope);
+  dailyScopeRef.current = dailyScope;
+  const dailyRequestRef = useRef(0);
+  const dailyAnswerRef = useRef(null);
+  const [dailyResult, setDailyResult] = useState(null);
+  const currentDaily = dailyResult?.scope === dailyScope ? dailyResult : null;
+  const dailyAssignment = currentDaily?.assignment || null;
+  const dailyContentDetails = currentDaily?.details || null;
+  const hasNextPending = dailyAssignment?.status === 'completed' && (currentDaily?.pendingTodayCount || 0) > 0;
+  const dailyFetching = !currentDaily || currentDaily.loading;
+  const dailyError = currentDaily?.error;
   const [showDailyModal, setShowDailyModal] = useState(false);
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
   const [showGoalModal, setShowGoalModal] = useState(false);
   const [showCompleteModal, setShowCompleteModal] = useState(false);
-  const [hasNextPending, setHasNextPending] = useState(false);
-
-  const dailyAssignmentRef = useRef();
-  useEffect(() => {
-    dailyAssignmentRef.current = dailyAssignment;
-  }, [dailyAssignment]);
   const [dailyLoading, setDailyLoading] = useState(false);
   
   // Reading State
@@ -68,11 +73,7 @@ export default function StudentHub() {
     if (currentUser && userData && initializedRef.current !== activeCourse) {
       const isFirstLoad = initializedRef.current === null;
       initializedRef.current = activeCourse;
-      dailyAssignmentRef.current = null;
-      setDailyAssignment(null);
-      setDailyContentDetails(null);
       fetchWeeks();
-      fetchDailyAssignment();
       fetchExtraContents();
       
       if (isFirstLoad && 'Notification' in window && Notification.permission === 'default' && userData?.plan !== 'Foundation') {
@@ -80,6 +81,29 @@ export default function StudentHub() {
       }
     }
   }, [currentUser, userData, activeCourse]);
+
+  useEffect(() => {
+    const refreshDay = () => setDailyDay(studyDay());
+    const timer = setInterval(refreshDay, 15000);
+    window.addEventListener('focus', refreshDay);
+    document.addEventListener('visibilitychange', refreshDay);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('focus', refreshDay);
+      document.removeEventListener('visibilitychange', refreshDay);
+    };
+  }, []);
+
+  useEffect(() => {
+    setShowDailyModal(false);
+    setShowCompleteModal(false);
+    setShowGoalModal(false);
+    setActiveTranslation(null);
+    setAddedWords([]);
+    setDailyLoading(false);
+    if (currentUser && userData?.plan !== 'Foundation') fetchDailyAssignment();
+    return () => { dailyRequestRef.current += 1; };
+  }, [dailyScope]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (userData?.completedExtraContents) {
@@ -139,79 +163,60 @@ export default function StudentHub() {
     } catch (err) { console.error(err); }
   };
 
-  const fetchDailyAssignment = async (forceNext = false) => {
+  const fetchDailyAssignment = async (advance = false) => {
+    if (!currentUser || !['Fluency', 'Performance'].includes(userData?.plan)) return;
+    const scope = dailyScope;
+    const request = ++dailyRequestRef.current;
+    const isCurrent = () => dailyScopeRef.current === scope && dailyRequestRef.current === request;
+    const today = dailyDay;
+    setDailyResult(prev => ({ ...(prev?.scope === scope ? prev : {}), scope, loading: true, error: false }));
+
     try {
-      const planName = userData?.plan || 'Foundation';
-      if (planName === 'Foundation') return;
-      const q = query(collection(db, 'daily_assignments'), where('studentId', '==', currentUser.uid));
-      const snap = await getDocs(q);
-      const allAssignments = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-      const assignments = allAssignments.filter(a => inCourse(a, activeCourse));
-      
-      // Regra do dia (ver dailyRules.js): um Daily por dia, ou todos os agendados para hoje
-      const today = studyDay();
-      const { target, pendingTodayCount, needsAutopilot } = pickDailyAssignment(assignments, today);
-
-      const currentAssig = dailyAssignmentRef.current;
-      if (!forceNext && currentAssig && currentAssig.status === 'completed') {
-        setHasNextPending(pendingTodayCount > 0);
-        return;
-      }
-
-      let targetAssignment = needsAutopilot ? null : target;
-
+      const [snap, bankSnap] = await Promise.all([
+        getDocs(query(collection(db, 'daily_assignments'), where('studentId', '==', currentUser.uid))),
+        getDocs(query(collection(db, 'daily_bank'), where('course', '==', activeCourse)))
+      ]);
+      if (!isCurrent()) return;
+      const bank = bankSnap.docs.map(d => ({ id: d.id, ...d.data() })).filter(item => inCourse(item, activeCourse));
+      const bankById = new Map(bank.map(item => [item.id, item]));
+      const assignments = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(a => inCourse(a, activeCourse));
+      // Confere o curso do texto, além do curso do agendamento. Não apaga histórico.
+      const valid = assignments.filter(a => bankById.has(a.contentId));
+      let { target, pendingTodayCount, needsAutopilot } = pickDailyAssignment(valid, today, { course: activeCourse, advance });
       if (needsAutopilot) {
-        // --- AUTO-PILOT ENGINE ---
-        if (planName !== 'Foundation') {
-           // Auto-Pilot: Fetch bank items
-           const bankSnap = await getDocs(query(collection(db, 'daily_bank'), where('course', '==', activeCourse)));
-           const allBankItems = bankSnap.docs.map(d => ({ id: d.id, ...d.data() })).filter(item => inCourse(item, activeCourse));
-           const doneContentIds = allAssignments.map(a => a.contentId);
-           const available = allBankItems.filter(item => !doneContentIds.includes(item.id));
-           
-           if (available.length > 0) {
-               // Prefer picking items that match tags from past, or just pick random available
-               const picked = available[0]; // For simplicity, pick first available.
-               const autoPayload = {
-                  studentId: currentUser.uid,
-                  contentId: picked.id,
-                  scheduledDate: today,
-                  status: 'pending',
-                  course: activeCourse,
-                  createdAt: new Date().toISOString(),
-                  isAutoPilot: true
-               };
-               const newDoc = await addDoc(collection(db, 'daily_assignments'), autoPayload);
-               targetAssignment = { id: newDoc.id, ...autoPayload };
-           } else {
-             targetAssignment = target; // banco sem conteúdo novo: mostra o último feito
-           }
-        } else {
-          targetAssignment = target; // último Daily feito
-        }
-      }
-
-      if (targetAssignment) {
-        setDailyAssignment(targetAssignment);
-        const bankDoc = await getDoc(doc(db, 'daily_bank', targetAssignment.contentId));
-        if (bankDoc.exists()) {
-          const rawData = bankDoc.data();
-          if (!rawData.questions && rawData.question) {
-            rawData.questions = [{
-              questionText: rawData.question,
-              options: rawData.options,
-              correctOption: rawData.correctOption
-            }];
+        const used = new Set(assignments.map(a => a.contentId));
+        const picked = bank.find(item => !used.has(item.id));
+        if (picked) {
+          const id = `auto_${currentUser.uid}_${activeCourse}_${today}`;
+          const payload = {
+            studentId: currentUser.uid, contentId: picked.id, scheduledDate: today,
+            status: 'pending', course: activeCourse, createdAt: new Date().toISOString(), isAutoPilot: true
+          };
+          // ID único por aluno, curso e dia, inclusive em abas concorrentes.
+          try {
+            await setDoc(doc(db, 'daily_assignments', id), payload);
+            target = { id, ...payload };
+            pendingTodayCount = 1;
+          } catch (err) {
+            const retry = await getDocs(query(collection(db, 'daily_assignments'), where('studentId', '==', currentUser.uid)));
+            const existing = retry.docs.map(d => ({ id: d.id, ...d.data() })).find(a => a.id === id && inCourse(a, activeCourse) && bankById.has(a.contentId));
+            if (!existing) throw err;
+            target = existing;
+            pendingTodayCount = existing.status === 'pending' ? 1 : 0;
           }
-          setDailyContentDetails({ id: bankDoc.id, ...rawData });
-        } else {
-          // The underlying content was deleted by the admin. Remove this broken assignment and fetch a new one.
-          await deleteDoc(doc(db, 'daily_assignments', targetAssignment.id));
-          fetchDailyAssignment(true);
         }
       }
+      if (!isCurrent()) return;
+      const details = target ? { ...bankById.get(target.contentId) } : null;
+      if (details && !details.questions && details.question) {
+        details.questions = [{ questionText: details.question, options: details.options, correctOption: details.correctOption }];
+      }
+      setDailyResult({ scope, assignment: target, details, pendingTodayCount, loading: false, error: false });
+      setActiveTranslation(null);
+      setAddedWords([]);
     } catch (err) {
-      console.error(err);
+      console.error('Erro ao carregar a Daily:', err);
+      if (isCurrent()) setDailyResult(prev => ({ ...(prev?.scope === scope ? prev : {}), scope, loading: false, error: true }));
     }
   };
 
@@ -228,7 +233,10 @@ export default function StudentHub() {
 
   const handleDailyClick = () => {
     if (planName === 'Foundation') setShowUpgradeModal(true);
-    else setShowDailyModal(true);
+    else {
+      setShowDailyModal(true);
+      if (!dailyFetching && !dailyLoading) fetchDailyAssignment(dailyAssignment?.status === 'pending');
+    }
   };
 
   const handleFlashcardsClick = () => navigate('/flashcards');
@@ -288,49 +296,51 @@ export default function StudentHub() {
   };
 
   const handleAnswerDaily = async (questionIndex, optionKey) => {
-    if (dailyLoading || !dailyAssignment || dailyAssignment.status === 'completed') return;
-    
+    if (dailyFetching || dailyAnswerRef.current === dailyScope || !dailyAssignment || !dailyContentDetails || dailyAssignment.status === 'completed') return;
+    const scope = dailyScope;
+    dailyAnswerRef.current = scope;
     setDailyLoading(true);
-    const currentAnswers = dailyAssignment.studentAnswers || {};
-    
-    // Allow changing answer if they haven't finished yet
-    const newAnswers = { ...currentAnswers, [questionIndex]: optionKey };
-    
+    const newAnswers = { ...(dailyAssignment.studentAnswers || {}), [questionIndex]: optionKey };
     const questionsList = dailyContentDetails.questions || [];
-    const isFinished = Object.keys(newAnswers).length === questionsList.length;
-    
+    const isFinished = questionsList.length > 0 && Object.keys(newAnswers).length === questionsList.length;
     try {
       const updateData = { studentAnswers: newAnswers };
-      
       if (isFinished) {
-         updateData.status = 'completed';
-         updateData.completedAt = new Date().toISOString();
-         
-         let correctCount = 0;
-         questionsList.forEach((q, idx) => {
-             if (newAnswers[idx] === q.correctOption) correctCount++;
-         });
-         updateData.score = correctCount;
-         updateData.totalQuestions = questionsList.length;
-
-         let isGoalReached = false;
-         if (recordDailyCompletion) {
-           const result = await recordDailyCompletion(); // Conta para o streak e para a sequência de Dailies
-           isGoalReached = result?.goalJustReached || false;
-         }
-         
-         if (isGoalReached) {
-           setShowGoalModal(true);
-         } else {
-           setShowCompleteModal(true);
-         }
+        updateData.status = 'completed';
+        updateData.completedAt = new Date().toISOString();
+        updateData.score = questionsList.filter((q, idx) => newAnswers[idx] === q.correctOption).length;
+        updateData.totalQuestions = questionsList.length;
       }
-      
       await updateDoc(doc(db, 'daily_assignments', dailyAssignment.id), updateData);
-      setDailyAssignment({ ...dailyAssignment, ...updateData });
-    } catch (err) { console.error(err); }
-    setDailyLoading(false);
+      if (dailyScopeRef.current === scope) {
+        setDailyResult(prev => prev?.scope === scope ? {
+          ...prev, assignment: { ...dailyAssignment, ...updateData },
+          pendingTodayCount: Math.max(0, (prev.pendingTodayCount || 0) - (isFinished && dailyAssignment.scheduledDate === dailyDay ? 1 : 0))
+        } : prev);
+      }
+      if (isFinished) {
+        let reached = false;
+        try {
+          const result = await recordDailyCompletion();
+          reached = result?.goalJustReached || false;
+        } catch (err) { console.error('Erro ao registrar o progresso da Daily:', err); }
+        if (dailyScopeRef.current === scope) {
+          await fetchDailyAssignment();
+          if (dailyScopeRef.current === scope) {
+            if (reached) setShowGoalModal(true);
+            else setShowCompleteModal(true);
+          }
+        }
+      }
+    } catch (err) {
+      console.error(err);
+      if (dailyScopeRef.current === scope) alert(h.dailySaveError);
+    } finally {
+      if (dailyAnswerRef.current === scope) dailyAnswerRef.current = null;
+      if (dailyScopeRef.current === scope) setDailyLoading(false);
+    }
   };
+
 
   return (
     <div className="site-shell unlocked">
@@ -353,7 +363,7 @@ export default function StudentHub() {
                   A Daily Review conta como feita depois da primeira rodada de 7 (ou se não há nada para revisar). */}
               <div style={{ display: 'grid', gap: 12, marginTop: 14 }}>
                 {[
-                  { icon: '📌', label: h.todayDaily, done: dailyAssignment?.status === 'completed', locked: planName === 'Foundation', onClick: handleDailyClick },
+                  { icon: '📌', label: h.todayDaily, done: dailyAssignment?.status === 'completed' && !hasNextPending && !dailyFetching && !dailyError, locked: planName === 'Foundation', onClick: handleDailyClick },
                   { icon: '🔥', label: h.todayReview, done: reviewBatchesToday > 0 || dueCount === 0, onClick: () => navigate('/flashcards') }
                 ].map(item => (
                   <button key={item.label} type="button" onClick={item.onClick} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, background: item.done ? 'rgba(46,213,115,0.12)' : 'rgba(255,255,255,0.06)', border: `1px solid ${item.done ? 'rgba(46,213,115,0.4)' : 'rgba(255,255,255,0.1)'}`, borderRadius: 14, padding: '12px 14px', color: '#fff', cursor: 'pointer', textAlign: 'left' }}>
@@ -392,9 +402,11 @@ export default function StudentHub() {
             <span className="feature-kicker">{h.dailyKicker}</span>
             <strong>{h.dailyTitle}</strong>
             <small>
-              {dailyAssignment 
-                ? (dailyAssignment.status === 'completed' ? h.dailyDone : h.dailyNew)
-                : h.dailyUpToDate}
+              {dailyFetching && planName !== 'Foundation' ? h.loading
+                : dailyError ? h.dailyLoadError
+                : hasNextPending ? h.dailyMore
+                : dailyAssignment ? (dailyAssignment.status === 'completed' ? h.dailyDone : h.dailyNew)
+                : planName === 'Foundation' ? h.dailyUpToDate : h.dailyUnavailable}
             </small>
           </button>
 
@@ -545,10 +557,17 @@ export default function StudentHub() {
             </div>
 
             <div style={{ padding: '30px', overflowY: 'auto', flex: 1, background: 'var(--paper)', WebkitOverflowScrolling: 'touch' }}>
-              {!dailyAssignment || !dailyContentDetails ? (
+              {dailyFetching ? (
+                <p style={{ textAlign: 'center', color: 'var(--muted)' }}>{h.loading}</p>
+              ) : dailyError ? (
+                <div style={{ textAlign: 'center', padding: '40px 0' }}>
+                  <p>{h.dailyLoadError}</p>
+                  <button onClick={() => fetchDailyAssignment()}>{h.dailyRetry}</button>
+                </div>
+              ) : !dailyAssignment || !dailyContentDetails ? (
                 <div style={{ textAlign: 'center', padding: '40px 0', color: 'var(--muted)' }}>
                   <span style={{ fontSize: '3rem', display: 'block', margin: '0 auto 15px' }}>✨</span>
-                  <p>{h.dailyAllDone}</p>
+                  <p>{h.dailyUnavailable}</p>
                 </div>
               ) : (
                 <>
@@ -656,7 +675,7 @@ export default function StudentHub() {
                               return (
                                 <button 
                                   key={opt}
-                                  disabled={isDone || dailyLoading}
+                                  disabled={isDone || dailyLoading || dailyFetching}
                                   onClick={() => handleAnswerDaily(index, opt)}
                                   style={{ 
                                     display: 'flex', alignItems: 'center', gap: 15, padding: '16px 20px', 
@@ -684,9 +703,12 @@ export default function StudentHub() {
                       <h3 style={{ margin: '0 0 5px' }}>{h.exerciseDone}</h3>
                       <p style={{ margin: hasNextPending ? '0 0 15px' : 0 }}>{h.score(dailyAssignment.score, dailyAssignment.totalQuestions)}</p>
                       {hasNextPending && (
-                        <button onClick={() => fetchDailyAssignment(true)} style={{ padding: '10px 20px', background: '#2D7158', color: '#fff', border: 'none', borderRadius: 99, fontWeight: 'bold', cursor: 'pointer' }}>
+                        <div>
+                        <p>{h.dailyMore}</p>
+                        <button disabled={dailyFetching} onClick={() => fetchDailyAssignment(true)} style={{ padding: '10px 20px', background: '#2D7158', color: '#fff', border: 'none', borderRadius: 99, fontWeight: 'bold', cursor: 'pointer' }}>
                           {h.nextExercise}
                         </button>
+                        </div>
                       )}
                     </div>
                   )}
@@ -810,6 +832,12 @@ export default function StudentHub() {
             </p>
             <p style={{ color: 'var(--muted)', fontSize: '0.95rem', marginBottom: 30 }}>{h.streakBefore} <strong>{userData?.currentStreak || 0} {h.days}</strong>{h.streakAfter}</p>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {hasNextPending && (
+                <>
+                  <p>{h.dailyMore}</p>
+                  <button onClick={() => { setShowCompleteModal(false); setShowGoalModal(false); fetchDailyAssignment(true); }} style={{ padding: '14px 28px', background: 'var(--plum)', color: '#fff', border: 'none', borderRadius: 999, fontWeight: 800, cursor: 'pointer' }}>{h.nextExercise}</button>
+                </>
+              )}
               <button onClick={() => { setShowGoalModal(false); setStreakGoalAchieved(false); }} style={{ padding: '16px 28px', background: '#FF5A1E', color: '#fff', border: 'none', borderRadius: 999, fontWeight: 800, fontSize: '1.1rem', width: '100%', cursor: 'pointer', transition: '0.2s' }}>{h.close}</button>
             </div>
           </div>
@@ -823,6 +851,12 @@ export default function StudentHub() {
             <h2 style={{ fontFamily: '"Playfair Display", serif', fontSize: '2.5rem', color: 'var(--plum)', marginBottom: 15, lineHeight: 1.1 }}>{h.dailyFinished}</h2>
             <p style={{ color: 'var(--text)', fontSize: '1.1rem', lineHeight: 1.6, marginBottom: 30 }}>{h.dailyFinishedText}</p>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {hasNextPending && (
+                <>
+                  <p>{h.dailyMore}</p>
+                  <button onClick={() => { setShowCompleteModal(false); setShowGoalModal(false); fetchDailyAssignment(true); }} style={{ padding: '14px 28px', background: 'var(--plum)', color: '#fff', border: 'none', borderRadius: 999, fontWeight: 800, cursor: 'pointer' }}>{h.nextExercise}</button>
+                </>
+              )}
               <button onClick={() => setShowCompleteModal(false)} style={{ padding: '16px 28px', background: 'var(--plum)', color: '#fff', border: 'none', borderRadius: 999, fontWeight: 800, fontSize: '1.1rem', width: '100%', cursor: 'pointer', transition: '0.2s' }}>{h.close}</button>
             </div>
           </div>
