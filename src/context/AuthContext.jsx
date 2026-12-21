@@ -1,13 +1,14 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { auth, db } from '../config/firebase';
 import { onAuthStateChanged, signInWithEmailAndPassword, signOut, sendPasswordResetEmail } from 'firebase/auth';
-import { doc, getDoc, setDoc, getDocs, collection, query, where, updateDoc, arrayUnion, getCountFromServer, increment, runTransaction } from 'firebase/firestore';
+import { doc, getDoc, setDoc, getDocs, collection, query, where, updateDoc, arrayUnion, getCountFromServer, runTransaction, onSnapshot } from 'firebase/firestore';
 import { buildLibrarySubmission, getLibrarySubmission } from '../data/libraryAnswers';
 import { dailyWordId, dailyWordAfterTap } from '../data/dailyVocabulary';
 import { BADGES } from '../data/badges';
 import { getUserCourses, COURSES } from '../data/courses';
-import { scheduleReview, DIFFICULT_LAPSES, studyDay, nextStreakGoal } from '../data/srs';
-import { applyXp, welcomeBonus, levelFromXp } from '../data/xp';
+import { scheduleReview, DIFFICULT_LAPSES, studyDay } from '../data/srs';
+import { claimXp, studyProgress, dailyAnswer } from '../data/studyProgress';
+import { welcomeBonus, levelFromXp } from '../data/xp';
 import { newJourney, getJourney, cityState } from '../data/journey';
 
 const AuthContext = createContext();
@@ -62,29 +63,19 @@ export function AuthProvider({ children }) {
               return;
             }
 
-            // Streak reset logic with 6-hour offset (giving 30 hours for the previous day)
-            const now = new Date();
-            const today = new Date(now.getTime() - 6 * 60 * 60 * 1000);
-            today.setHours(0,0,0,0);
-            const todayStr = today.toISOString().split('T')[0];
-
-            const yesterday = new Date(today);
-            yesterday.setDate(yesterday.getDate() - 1);
-            const yesterdayStr = yesterday.toISOString().split('T')[0];
-
-            const dayBeforeYesterday = new Date(today);
-            dayBeforeYesterday.setDate(dayBeforeYesterday.getDate() - 2);
-            const dayBeforeYesterdayStr = dayBeforeYesterday.toISOString().split('T')[0];
-
-            if (data.currentStreak > 0 && data.lastStreakDate !== todayStr && data.lastStreakDate !== yesterdayStr && data.lastStreakDate !== dayBeforeYesterdayStr) {
-              data.currentStreak = 0;
-              // Also reset words for today just in case
-              data.wordsStudiedToday = 0;
-              await setDoc(docRef, { currentStreak: 0, wordsStudiedToday: 0 }, { merge: true });
-            }
-
+            // A limpeza do streak também lê o estado atual, sem sobrescrever estudo de outra aba.
+            const fresh = data.currentStreak > 0 && ![0,-1,-2].map(getStudyDayStr).includes(data.lastStreakDate) ? await runTransaction(db, async tx => {
+              const snap = await tx.get(docRef);
+              const profile = snap.data();
+              if (profile.currentStreak > 0 && ![0,-1,-2].map(getStudyDayStr).includes(profile.lastStreakDate)) {
+                const updates = { currentStreak: 0, wordsStudiedToday: 0 };
+                tx.update(docRef, updates);
+                return { ...profile, ...updates };
+              }
+              return profile;
+            }) : data;
             setCurrentUser(user);
-            setUserData(data);
+            setUserData(fresh);
 
             // Update lastLogin tracking
             await setDoc(docRef, { lastLogin: new Date().toISOString() }, { merge: true });
@@ -110,6 +101,14 @@ export function AuthProvider({ children }) {
 
     return unsubscribe;
   }, []);
+
+  // Snapshot autoritativo mantém XP/progresso sincronizados entre abas e dispositivos.
+  useEffect(() => {
+    if (!currentUser) return;
+    return onSnapshot(doc(db, 'users', currentUser.uid), snap => {
+      if (snap.exists() && auth.currentUser?.uid === currentUser.uid) setUserData(snap.data());
+    }, err => console.error('Sincronização do perfil:', err));
+  }, [currentUser]);
 
   const login = (email, password) => signInWithEmailAndPassword(auth, email, password);
   const logout = () => signOut(auth);
@@ -140,29 +139,34 @@ export function AuthProvider({ children }) {
     const earned = BADGES.filter(b => !owned.includes(b.id) && b.check(stats));
     if (earned.length === 0) return [];
 
-    const ids = earned.map(b => b.id);
-    await updateDoc(doc(db, 'users', currentUser.uid), { badges: arrayUnion(...ids) });
-    setUserData(prev => ({ ...prev, badges: [...(prev.badges || []), ...ids] }));
-    setUnlockedBadges(prev => [...prev, ...earned]);
-    return earned;
+    const ref = doc(db, 'users', currentUser.uid);
+    const fresh = await runTransaction(db, async tx => {
+      const snap = await tx.get(ref);
+      const owned = snap.data().badges || [];
+      const missing = earned.filter(b => !owned.includes(b.id));
+      if (missing.length) tx.update(ref, { badges: arrayUnion(...missing.map(b => b.id)) });
+      return missing;
+    });
+    setUnlockedBadges(prev => [...prev, ...fresh]);
+    return fresh;
   };
 
   const dismissUnlockedBadge = useCallback(() => setUnlockedBadges(prev => prev.slice(1)), []);
 
-  const pushXpEvent = (result) => {
+  const pushXpEvent = (result, profile = userData) => {
     if (!(result.gained > 0)) return;
     // Chegou numa cidade nova da viagem?
     let city = null;
-    const journey = getJourney(userData, activeCourse);
+    const journey = getJourney(profile, activeCourse);
     if (journey && result.updates?.xp != null) {
       const before = cityState(journey, result.updates.xp - result.gained, activeCourse);
       const after = cityState(journey, result.updates.xp, activeCourse);
       if (after.hops > before.hops) {
         city = { name: after.cityName, from: before.cityName, code: after.country.code, fromIndex: before.cityIndex, toIndex: after.cityIndex, cities: after.country.cities, revisit: after.revisit };
         // Se o voo internacional desse país já foi visto, registra a cidade nova como vista também
-        const seen = userData?.journeySeen?.[activeCourse];
+        const seen = profile?.journeySeen?.[activeCourse];
         if (!(journey.past || []).length || seen?.startedAt === journey.current.startedAt) {
-          markJourneySeen(activeCourse, { startedAt: journey.current.startedAt, hops: after.hops });
+          markJourneySeen(activeCourse, { startedAt: journey.current.startedAt, hops: after.hops }).catch(err => console.error('Viagem:', err));
         }
       }
     }
@@ -193,151 +197,117 @@ export function AuthProvider({ children }) {
   const dismissXpEvent = useCallback(() => setXpEvents(prev => prev.slice(1)), []);
 
   // Bônus de boas-vindas do XP: uma vez por aluno, pelo histórico de antes do XP existir
-  const welcomeRunning = useRef(false);
+  const welcomeRunning = useRef(null);
   useEffect(() => {
-    if (!currentUser || !userData || userData.role !== 'student' || userData.xpWelcome || welcomeRunning.current) return;
-    welcomeRunning.current = true;
+    if (!currentUser || !userData || userData.role !== 'student' || userData.xpWelcome || welcomeRunning.current === currentUser.uid) return;
+    welcomeRunning.current = currentUser.uid;
     const uid = currentUser.uid;
     const docsOf = async (q) => { try { return (await getDocs(q)).docs; } catch (err) { console.warn(err); return []; } };
     (async () => {
       const dailyDocs = await docsOf(query(collection(db, 'daily_assignments'), where('studentId', '==', uid)));
       const taskDocs = await docsOf(query(collection(db, 'submissions'), where('studentId', '==', uid)));
-      const bonus = welcomeBonus({
-        dailies: dailyDocs.filter(d => d.data().status === 'completed').length,
-        episodes: userData.libraryProgress || [],
-        extras: userData.completedExtraContents || [],
-        tasks: taskDocs.map(d => d.id),
-        voiceLab: (userData.voiceLabProgress || []).length,
-        goals: userData.goalsCompleted || 0,
-        records: userData.recordsCount || 0,
-        claimed: userData.xpClaimed || []
+      const ref = doc(db, 'users', uid);
+      const result = await runTransaction(db, async tx => {
+        const snap = await tx.get(ref);
+        const profile = snap.data();
+        if (profile.xpWelcome) return null;
+        const claimed = profile.xpClaimed || [];
+        const bonus = welcomeBonus({
+          dailies: dailyDocs.filter(d => d.data().status === 'completed' && !claimed.includes('daily:' + d.id)).length,
+          episodes: profile.libraryProgress || [],
+          extras: profile.completedExtraContents || [],
+          tasks: taskDocs.map(d => d.id),
+          voiceLab: (userData.voiceLabProgress || []).length,
+          goals: userData.goalsCompleted || 0,
+          records: userData.recordsCount || 0,
+          claimed
+        });
+        const xpWelcome = { amount: bonus.amount, parts: bonus.parts, date: new Date().toISOString() };
+        const xp = (profile.xp || 0) + bonus.amount;
+        tx.update(ref, { xpWelcome, xp, ...(bonus.claims.length ? { xpClaimed: arrayUnion(...bonus.claims) } : {}) });
+        return { bonus, xp };
       });
-      const xpWelcome = { amount: bonus.amount, parts: bonus.parts, date: new Date().toISOString() };
-      await setDoc(doc(db, 'users', uid), {
-        xpWelcome,
-        ...(bonus.amount > 0 ? { xp: increment(bonus.amount) } : {}),
-        ...(bonus.claims.length ? { xpClaimed: arrayUnion(...bonus.claims) } : {})
-      }, { merge: true });
-      let newXp = 0;
-      setUserData(prev => {
-        newXp = (prev.xp || 0) + bonus.amount;
-        return { ...prev, xp: newXp, xpWelcome, xpClaimed: [...(prev.xpClaimed || []), ...bonus.claims] };
-      });
-      if (bonus.amount > 0) {
-        const total = (userData.xp || 0) + bonus.amount;
-        setXpEvents(prev => [...prev, { id: `welcome-${uid}`, amount: bonus.amount, welcome: true, level: levelFromXp(newXp || total) }]);
+      if (result?.bonus.amount > 0 && auth.currentUser?.uid === uid) {
+        setXpEvents(prev => [...prev, { id: `welcome-${uid}`, amount: result.bonus.amount, welcome: true, level: levelFromXp(result.xp) }]);
       }
-    })().catch(err => { console.error('Bônus de XP:', err); welcomeRunning.current = false; });
+    })().catch(err => { console.error('Bônus de XP:', err); welcomeRunning.current = null; });
   }, [currentUser, userData]);
 
-  // XP de atividades que não contam para o streak (episódio da Biblioteca, conteúdo extra).
-  // claim: identificador para dar o XP uma vez só (ex.: "lib:ID"), mesmo se o aluno desmarcar e marcar de novo.
-  const awardXp = async (actions, claim = null) => {
-    if (!currentUser || !userData) return;
-    if (claim && (userData.xpClaimed || []).includes(claim)) return;
-    const result = applyXp(userData, actions, getStudyDayStr());
-    if (result.gained === 0) return;
-    await setDoc(doc(db, 'users', currentUser.uid), { ...result.updates, ...(claim ? { xpClaimed: arrayUnion(claim) } : {}) }, { merge: true });
-    setUserData(prev => ({ ...prev, ...result.updates, ...(claim ? { xpClaimed: [...(prev.xpClaimed || []), claim] } : {}) }));
-    pushXpEvent(result);
-  };
-
-  // xp: { actions: ['daily', …], claim: 'task:ID' } — o XP é salvo junto com o streak
-  const recordStudy = async (wordsCount, extraUpdates = {}, xp = {}) => {
-    if (!currentUser || !userData) return false;
-    
-    const todayStr = getStudyDayStr();
-    const yesterdayStr = getStudyDayStr(-1);
-    const dayBeforeYesterdayStr = getStudyDayStr(-2);
-
-    let newWordsToday = userData.wordsStudiedToday || 0;
-    let newStreak = userData.currentStreak || 0;
-    let newStreakDate = userData.lastStreakDate || null;
-    let goalJustReached = false;
-    let streakGoalCompleted = false;
-    const goalUpdates = {};
-
-    // Reset words count if it's a new day
-    if (userData.lastStudyDate !== todayStr) {
-      newWordsToday = 0;
-    }
-    
-    newWordsToday += wordsCount;
-
-    // Check if goal reached today for the first time
-    if (newWordsToday >= 1 && newStreakDate !== todayStr) {
-      goalJustReached = true;
-      newStreakDate = todayStr;
-      
-      if (userData.lastStreakDate === yesterdayStr || userData.lastStreakDate === dayBeforeYesterdayStr) {
-        newStreak += 1;
-      } else {
-        newStreak = 1;
+  // Toda alteração acumulativa é calculada a partir do snapshot lido dentro da transação.
+  const changeProfile = async (calculate) => {
+    if (!currentUser) throw new Error('Sessão indisponível');
+    const uid = currentUser.uid;
+    const ref = doc(db, 'users', uid);
+    const result = await runTransaction(db, async tx => {
+      const snap = await tx.get(ref);
+      if (!snap.exists()) throw new Error('Perfil indisponível');
+      const profile = snap.data();
+      const result = await calculate(profile, tx);
+      if (Object.keys(result.updates || {}).length) tx.set(ref, result.updates, { merge: true });
+      return { ...result, profile: { ...profile, ...result.updates } };
+    });
+    // Efeitos visuais só acontecem depois do commit, nunca numa tentativa da transação.
+    if (auth.currentUser?.uid === uid) {
+      if (result.xpResult) {
+        try { pushXpEvent(result.xpResult, result.profile); } catch (err) { console.error('Evento XP:', err); }
       }
-
-      // Meta batida quando o streak chega ou passa da meta, uma vez por sequência.
-      // Depois disso a meta sobe sozinha para o próximo degrau (3 → 7 → 14…).
-      const targetGoal = userData.streakGoal || 3;
-      const streakStart = getStudyDayStr(-(newStreak - 1));
-      const alreadyCounted = userData.goalReached?.goal === targetGoal && userData.goalReached?.streakStart === streakStart;
-      if (newStreak >= targetGoal && !alreadyCounted) {
-        streakGoalCompleted = true;
-        goalUpdates.goalReached = { goal: targetGoal, streakStart };
-        goalUpdates.goalsCompleted = (userData.goalsCompleted || 0) + 1;
-        goalUpdates.streakGoal = nextStreakGoal(targetGoal);
+      if (result.streakGoalCompleted) setGoalCelebration({ goal: result.updates.goalReached.goal, next: result.updates.streakGoal, streak: result.newStreak });
+      if (result.checkBadges) {
+        try { result.earnedBadges = await awardBadges(result.profile); }
+        catch (err) { console.error('Badges:', err); }
       }
     }
-
-    const alreadyClaimed = xp.claim && (userData.xpClaimed || []).includes(xp.claim);
-    const xpActions = [...(alreadyClaimed ? [] : xp.actions || []), ...(streakGoalCompleted ? ['streak_goal'] : [])];
-    const xpResult = applyXp(userData, xpActions, todayStr);
-    const claimNow = xp.claim && !alreadyClaimed && xpResult.gained > 0;
-
-    const updates = {
-      ...xpResult.updates,
-      wordsStudiedToday: newWordsToday,
-      lastStudyDate: todayStr,
-      currentStreak: newStreak,
-      lastStreakDate: newStreakDate,
-      ...goalUpdates,
-      ...extraUpdates
-    };
-
-    await setDoc(doc(db, 'users', currentUser.uid), claimNow ? { ...updates, xpClaimed: arrayUnion(xp.claim) } : updates, { merge: true });
-    setUserData(prev => ({ ...prev, ...updates, ...(claimNow ? { xpClaimed: [...(prev.xpClaimed || []), xp.claim] } : {}) }));
-    pushXpEvent(xpResult);
-
-    const earnedBadges = await awardBadges({ ...userData, ...updates });
-    if (streakGoalCompleted) setGoalCelebration({ goal: goalUpdates.goalReached.goal, next: goalUpdates.streakGoal, streak: newStreak });
-
-    return { goalJustReached, streakGoalCompleted, newStreak, earnedBadges };
+    return result;
   };
 
-  // Daily concluído: atualiza a sequência de dias com Daily e conta para o streak
-  const recordDailyCompletion = async () => {
-    if (!currentUser || !userData) return false;
-    const todayStr = getStudyDayStr();
-    let dailyStreak = userData.dailyStreak || 0;
-    if (userData.lastDailyDate === todayStr) {
-      // já contou hoje
-    } else if (userData.lastDailyDate === getStudyDayStr(-1)) {
-      dailyStreak += 1;
-    } else {
-      dailyStreak = 1;
-    }
-    return recordStudy(3, { dailyStreak, lastDailyDate: todayStr }, { actions: ['daily'] });
+  const awardXp = async (actions, claim = null) => changeProfile(profile => {
+    const xpResult = claimXp(profile, actions, getStudyDayStr(), claim);
+    return { updates: xpResult.updates, xpResult };
+  });
+
+  const recordStudy = async (wordsCount, _extraUpdates = {}, xp = {}) => {
+    const today = getStudyDayStr();
+    return changeProfile(profile => ({ ...studyProgress(profile, wordsCount, today, xp), checkBadges: true }));
   };
+
+  // Respostas, conclusão, XP e streak da Daily são uma única operação atômica.
+  const recordDailyCompletion = async (assignmentId, questions, index, option) => {
+    const today = getStudyDayStr();
+    const now = new Date().toISOString();
+    return changeProfile(async (profile, tx) => {
+      const ref = doc(db, 'daily_assignments', assignmentId);
+      const snap = await tx.get(ref);
+      const assignment = snap.data();
+      if (!snap.exists() || assignment.studentId !== currentUser.uid || (assignment.course || 'en') !== activeCourse) throw new Error('Daily indisponível');
+      const answer = dailyAnswer(assignment, questions, index, option, now);
+      if (!answer) return { updates: {}, assignment: { id: assignmentId, ...assignment }, goalJustReached: false };
+      tx.update(ref, answer);
+      const progress = answer.status === 'completed' ? studyProgress(profile, 3, today, { actions: ['daily'], claim: 'daily:' + assignmentId, daily: true }) : { updates: {} };
+      return { ...progress, assignment: { id: assignmentId, ...assignment, ...answer }, checkBadges: answer.status === 'completed' };
+    });
+  };
+
+  const toggleExtraCompleted = async (id, completed) => changeProfile(profile => {
+    const ids = new Set(profile.completedExtraContents || []);
+    if (completed) ids.add(id); else ids.delete(id);
+    const xpResult = claimXp(profile, completed ? ['extra_content'] : [], getStudyDayStr(), 'extra:' + id);
+    return { updates: { completedExtraContents: [...ids], ...xpResult.updates }, xpResult };
+  });
+
+  const submitWeekTask = async (payload) => changeProfile((profile, tx) => {
+    const progress = studyProgress(profile, 1, getStudyDayStr(), { actions: ['week_task'], claim: 'task:' + payload.weekId });
+    tx.set(doc(db, 'submissions', payload.weekId), payload);
+    return { ...progress, checkBadges: true };
+  });
 
   // Concede retroativamente as badges de nível para episódios já concluídos
   const syncLibraryLevels = async (levels) => {
-    if (!currentUser || !userData) return;
-    const current = userData.libraryLevelsCompleted || [];
+    if (!levels.some(l => l && !(userData?.libraryLevelsCompleted || []).includes(l))) return;
+    return changeProfile(profile => {
+    const current = profile.libraryLevelsCompleted || [];
     const missing = levels.filter(l => l && !current.includes(l));
-    if (missing.length === 0) return;
-    const libraryLevelsCompleted = [...current, ...missing];
-    await setDoc(doc(db, 'users', currentUser.uid), { libraryLevelsCompleted }, { merge: true });
-    setUserData(prev => ({ ...prev, libraryLevelsCompleted }));
-    await awardBadges({ ...userData, libraryLevelsCompleted });
+    return { updates: missing.length ? { libraryLevelsCompleted: [...new Set([...current, ...missing])] } : {}, checkBadges: missing.length > 0 };
+    });
   };
 
   const setStreakGoal = async (goal) => {
@@ -350,93 +320,67 @@ export function AuthProvider({ children }) {
 
   // Palavras marcadas com ⭐ (formam o deck "Favoritas")
   const toggleFavoriteWord = async (wordId) => {
-    if (!currentUser || !userData) return;
-    const current = userData.favoriteWords || [];
-    const favoriteWords = current.includes(wordId) ? current.filter(id => id !== wordId) : [...current, wordId];
-    await setDoc(doc(db, 'users', currentUser.uid), { favoriteWords }, { merge: true });
-    setUserData(prev => ({ ...prev, favoriteWords }));
+    const add = !(userData?.favoriteWords || []).includes(wordId);
+    return changeProfile(profile => {
+      const ids = new Set(profile.favoriteWords || []);
+      if (add) ids.add(wordId); else ids.delete(wordId);
+      return { updates: { favoriteWords: [...ids] } };
+    });
   };
 
   const toggleLibraryFavorite = async (episodeId) => {
-    if (!currentUser || !userData) return;
-    const currentFavs = userData.libraryFavorites || [];
-    const newFavs = currentFavs.includes(episodeId) 
-      ? currentFavs.filter(id => id !== episodeId)
-      : [...currentFavs, episodeId];
-    
-    await setDoc(doc(db, 'users', currentUser.uid), { libraryFavorites: newFavs }, { merge: true });
-    setUserData(prev => ({ ...prev, libraryFavorites: newFavs }));
+    const add = !(userData?.libraryFavorites || []).includes(episodeId);
+    return changeProfile(profile => {
+      const ids = new Set(profile.libraryFavorites || []);
+      if (add) ids.add(episodeId); else ids.delete(episodeId);
+      return { updates: { libraryFavorites: [...ids] } };
+    });
   };
 
   const toggleLibraryProgress = async (episodeId, level) => {
-    if (!currentUser || !userData) return;
-    const currentProg = userData.libraryProgress || [];
-    const isMarking = !currentProg.includes(episodeId);
-    const newProg = isMarking
-      ? [...currentProg, episodeId]
-      : currentProg.filter(id => id !== episodeId);
-
-    const updates = { libraryProgress: newProg };
-    const levels = userData.libraryLevelsCompleted || [];
-    if (isMarking && level && !levels.includes(level)) {
-      updates.libraryLevelsCompleted = [...levels, level];
-    }
-
-    await setDoc(doc(db, 'users', currentUser.uid), updates, { merge: true });
-    setUserData(prev => ({ ...prev, ...updates }));
-    if (updates.libraryLevelsCompleted) await awardBadges({ ...userData, ...updates });
-    if (isMarking) await awardXp(['library_episode'], `lib:${episodeId}`);
+    const marking = !(userData?.libraryProgress || []).includes(episodeId);
+    return changeProfile(profile => {
+      const ids = new Set(profile.libraryProgress || []);
+      if (marking) ids.add(episodeId); else ids.delete(episodeId);
+      const xpResult = claimXp(profile, marking ? ['library_episode'] : [], getStudyDayStr(), 'lib:' + episodeId);
+      return { updates: { libraryProgress: [...ids], ...(marking && level ? { libraryLevelsCompleted: [...new Set([...(profile.libraryLevelsCompleted || []), level])] } : {}), ...xpResult.updates }, xpResult, checkBadges: marking };
+    });
   };
 
   const recordVoiceLabProgress = async (challengeId) => {
-    if (!currentUser || !userData) return;
-    const currentProg = userData.voiceLabProgress || [];
-    if (currentProg.includes(challengeId)) return; // Already completed
-
-    // Salva o progresso junto com o streak; as badges são conferidas no recordStudy
-    const result = await recordStudy(1, { voiceLabProgress: [...currentProg, challengeId] }, { actions: ['voice_lab'] });
-    return { earnedBadge: (result?.earnedBadges || []).length > 0 };
+    const result = await changeProfile(profile => {
+      const current = profile.voiceLabProgress || [];
+      if (current.includes(challengeId)) return { updates: {} };
+      const progress = studyProgress(profile, 1, getStudyDayStr(), { actions: ['voice_lab'], claim: 'voice:' + challengeId });
+      return { ...progress, updates: { ...progress.updates, voiceLabProgress: [...current, challengeId] }, checkBadges: true };
+    });
+    return { earnedBadge: (result.earnedBadges || []).length > 0 };
   };
 
   const updateFlashcardProgress = async (wordId, score) => {
     if (!currentUser) return;
+    const ref = doc(db, `users/${currentUser.uid}/flashcard_progress`, wordId);
+    const today = getStudyDayStr();
     try {
-      const docRef = doc(db, `users/${currentUser.uid}/flashcard_progress`, wordId);
-      const docSnap = await getDoc(docRef);
-      const next = scheduleReview(docSnap.exists() ? docSnap.data() : {}, score, getStudyDayStr());
-      await setDoc(docRef, { ...next, lastStudied: new Date().toISOString() }, { merge: true });
-    } catch (error) {
-      console.error("Error updating flashcard progress:", error);
-    }
+      await runTransaction(db, async tx => {
+        const snap = await tx.get(ref);
+        const next = scheduleReview(snap.exists() ? snap.data() : {}, score, today);
+        tx.set(ref, { ...next, lastStudied: new Date().toISOString() }, { merge: true });
+      });
+    } catch (err) { console.error('Erro ao salvar flashcard:', err); }
   };
 
   // Usa o documento privado do aluno; as regras existentes já autorizam aluno e teacher.
-  const saveLibraryAnswers = async (episode, answers) => {
-    if (!currentUser) throw new Error('Sessão indisponível');
-    const uid = currentUser.uid;
+  const saveLibraryAnswers = async (episode, answers) => changeProfile(profile => {
     const course = activeCourse;
-    const ref = doc(db, 'users', uid);
-    const result = await runTransaction(db, async transaction => {
-      const snapshot = await transaction.get(ref);
-      const profile = snapshot.data();
-      if (!snapshot.exists() || profile.active !== true || !getUserCourses(profile).includes(course)) throw new Error('Curso indisponível');
-      const previous = getLibrarySubmission(profile, course, episode.id);
-      const submission = buildLibrarySubmission({ episode, course, answers, now: new Date().toISOString(), previous });
-      transaction.set(ref, { libraryAnswers: { [course]: { [episode.id]: submission } } }, { merge: true });
-      return { submission, first: !previous };
-    });
-    if (auth.currentUser?.uid === uid) {
-      setUserData(prev => {
-        if (!prev) return prev;
-        const existing = getLibrarySubmission(prev, course, episode.id);
-        if (existing?.submittedAt > result.submission.submittedAt) return prev;
-        return { ...prev, libraryAnswers: {
-          ...prev.libraryAnswers, [course]: { ...prev.libraryAnswers?.[course], [episode.id]: result.submission }
-        } };
-      });
-    }
-    return result;
-  };
+    if (profile.active !== true || !getUserCourses(profile).includes(course)) throw new Error('Curso indisponível');
+    const previous = getLibrarySubmission(profile, course, episode.id);
+    const submission = buildLibrarySubmission({ episode, course, answers, now: new Date().toISOString(), previous });
+    const progress = previous ? { updates: {}, newStreak: profile.currentStreak || 0 } : studyProgress(profile, 7, getStudyDayStr());
+    return { ...progress, updates: { ...progress.updates, libraryAnswers: {
+      ...profile.libraryAnswers, [course]: { ...profile.libraryAnswers?.[course], [episode.id]: submission }
+    } }, submission, first: !previous, checkBadges: !previous };
+  });
 
   // Três consultas à mesma palavra/tradução salvam um card privado no curso do aluno.
   // Não cria vocabulary_global, vocab_assignments ou conteúdo no admin.
@@ -471,20 +415,17 @@ export function AuthProvider({ children }) {
   };
 
   // Recorde de um jogo (users/{uid}/game_scores/{gameId}). Jogar conta para o streak.
-  const saveGameScore = async (gameId, score) => {
-    if (!currentUser) return { isRecord: false, best: score };
+  const saveGameScore = async (gameId, score) => changeProfile(async (profile, tx) => {
     const ref = doc(db, `users/${currentUser.uid}/game_scores`, gameId);
-    const snap = await getDoc(ref);
+    const snap = await tx.get(ref);
     const prev = snap.exists() ? snap.data() : { best: 0, plays: 0 };
     const previous = prev.best || 0;
-    // Recorde = superou uma pontuação anterior (a primeira partida só define o recorde, sem festa)
     const isRecord = previous > 0 && score > previous;
     const best = Math.max(score, previous);
-    await setDoc(ref, { best, plays: (prev.plays || 0) + 1, lastScore: score, lastPlayed: new Date().toISOString() }, { merge: true });
-    // Recordes batidos contam para as badges de recordista
-    await recordStudy(Math.max(1, score), isRecord ? { recordsCount: (userData?.recordsCount || 0) + 1 } : {}, { actions: isRecord ? ['game', 'record'] : ['game'] });
-    return { isRecord, best, previous, firstPlay: previous === 0 };
-  };
+    tx.set(ref, { best, plays: (prev.plays || 0) + 1, lastScore: score, lastPlayed: new Date().toISOString() }, { merge: true });
+    const progress = studyProgress(profile, Math.max(1, score), getStudyDayStr(), { actions: isRecord ? ['game', 'record'] : ['game'] });
+    return { ...progress, updates: { ...progress.updates, ...(isRecord ? { recordsCount: (profile.recordsCount || 0) + 1 } : {}) }, isRecord, best, previous, firstPlay: previous === 0, checkBadges: true };
+  });
 
   const getGameScores = async () => {
     if (!currentUser) return {};
@@ -494,13 +435,6 @@ export function AuthProvider({ children }) {
 
   // Rodadas da Daily Review concluídas hoje (cada rodada tem até 7 palavras)
   const reviewBatchesToday = userData?.reviewBatches?.date === getStudyDayStr() ? userData.reviewBatches.count : 0;
-
-  const recordReviewBatch = async () => {
-    if (!currentUser) return;
-    const reviewBatches = { date: getStudyDayStr(), count: reviewBatchesToday + 1 };
-    await setDoc(doc(db, 'users', currentUser.uid), { reviewBatches }, { merge: true });
-    setUserData(prev => ({ ...prev, reviewBatches }));
-  };
 
   // Cards para revisar hoje, dos mais atrasados para os mais recentes
   const getDueFlashcards = async () => {
@@ -560,7 +494,8 @@ export function AuthProvider({ children }) {
     reviewBatchesToday,
     saveGameScore,
     getGameScores,
-    recordReviewBatch,
+    toggleExtraCompleted,
+    submitWeekTask,
     registerDailyWordTap,
     saveLibraryAnswers,
     setStreakGoal

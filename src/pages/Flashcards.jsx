@@ -35,7 +35,7 @@ const deckGame = (mode, deck, words) => mode === 'listen'
 // (prévia, modos de estudo, jogos, progresso e termos). Jogos sem deck ficam em "Mais jogos".
 export default function Flashcards() {
   const navigate = useNavigate();
-  const { currentUser, userData, recordStudy, getDueFlashcards, getDifficultFlashcards, reviewBatchesToday, recordReviewBatch, saveGameScore, getGameScores, toggleFavoriteWord, activeCourse } = useAuth();
+  const { currentUser, userData, recordStudy, getDueFlashcards, getDifficultFlashcards, reviewBatchesToday, saveGameScore, getGameScores, toggleFavoriteWord, activeCourse } = useAuth();
   const h = UI_TEXTS[activeCourse];
 
   const [loading, setLoading] = useState(true);
@@ -210,7 +210,11 @@ export default function Flashcards() {
     window.scrollTo(0, 0);
   };
 
+  const finishLock = useRef(false);
   const handleFinish = async (result = {}) => {
+    if (finishLock.current || !play) return;
+    finishLock.current = true;
+    try {
     const { mode, deck, game } = play;
     setFinishing(true);
     let title = h.fcReviewDone;
@@ -233,13 +237,11 @@ export default function Flashcards() {
     } else {
       const studied = result.studiedCount ?? deck.words.length;
       // XP: rodada da Daily Review ou sessão de estudo comum
-      if (studied > 0) isGoalReached = (await recordStudy(studied, {}, { actions: [deck.id === 'daily_review_deck' ? 'review_round' : 'study'] })).goalJustReached;
+      if (studied > 0) isGoalReached = (await recordStudy(studied, {}, { actions: [deck.id === 'daily_review_deck' ? 'review_round' : 'study'], review: deck.id === 'daily_review_deck' })).goalJustReached;
       if (mode === 'cards') text = h.cardsDone(result.score, result.total);
       else if (result.score !== undefined) text = h.fcScore(result.score, result.total);
     }
 
-    // Rodada da Daily Review concluída (a próxima aparece se ainda houver atrasadas)
-    if (deck.id === 'daily_review_deck' && !result.earlyExit) await recordReviewBatch();
 
     setPlay(null);
     setFinishing(false);
@@ -249,6 +251,11 @@ export default function Flashcards() {
     if (celebrate) setRecordParty(celebrate);
     else if (isGoalReached) setShowGoalModal(true);
     else setCompleteModal({ title, text });
+    } catch (err) {
+      console.error('Erro ao registrar sessão:', err);
+      alert(activeCourse === 'es' ? 'No se pudo guardar el progreso. Inténtalo de nuevo.' : 'Could not save progress. Please try again.');
+      setFinishing(false);
+    } finally { finishLock.current = false; }
   };
 
   // Jogos importados e gerados usam onFinish(score, total) e onExit()
