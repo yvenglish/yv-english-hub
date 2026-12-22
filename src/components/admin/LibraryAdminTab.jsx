@@ -1,14 +1,21 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { db } from '../../config/firebase';
-import { collection, getDocs, doc, updateDoc, addDoc, deleteDoc, writeBatch } from 'firebase/firestore';
+import { collection, getDocsFromServer, doc, updateDoc, addDoc, deleteDoc, runTransaction } from 'firebase/firestore';
 import { EPISODES as STATIC_EPISODES } from '../../data/libraryData';
 import AdminModal from './AdminModal';
 import LibraryResponsesAdmin from './LibraryResponsesAdmin';
 
 import { inCourse } from '../../data/courses';
+import { invalidateLibraryCache } from '../../services/libraryCache';
+import { isLegacyLibraryEpisode } from '../../data/libraryRepair';
 
 export default function LibraryAdminTab({ setLoading, adminCourse }) {
   const [episodes, setEpisodes] = useState([]);
+  const [legacyEpisodes, setLegacyEpisodes] = useState([]);
+  const [loadError, setLoadError] = useState(false);
+  const [repairing, setRepairing] = useState(false);
+  const repairLock = useRef(false);
+  const fetchVersion = useRef(0);
   const [editingEpisode, setEditingEpisode] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [showResponses, setShowResponses] = useState(false);
@@ -41,27 +48,74 @@ export default function LibraryAdminTab({ setLoading, adminCourse }) {
   }, [adminCourse]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const fetchEpisodes = async () => {
+    const version = ++fetchVersion.current;
     setLoading(true);
+    setLoadError(false);
     try {
-      const snap = await getDocs(collection(db, 'library_episodes'));
-      setEpisodes(snap.docs.map(doc => ({ id: doc.id, ...doc.data() })).filter(ep => inCourse(ep, adminCourse)));
+      const snap = await getDocsFromServer(collection(db, 'library_episodes'));
+      if (version !== fetchVersion.current) return;
+      const all = snap.docs.map(d => ({ ...d.data(), id: d.id }));
+      setEpisodes(all.filter(ep => inCourse(ep, adminCourse)));
+      setLegacyEpisodes(all.filter(isLegacyLibraryEpisode));
     } catch (err) {
       console.error(err);
+      if (version === fetchVersion.current) setLoadError(true);
+    } finally {
+      if (version === fetchVersion.current) setLoading(false);
     }
-    setLoading(false);
+  };
+
+  // Corrige apenas o campo de idioma, preservando IDs, edições, mídia e vínculos dos alunos.
+  // Os episódios anteriores ao suporte a idiomas são de inglês (convenção em data/courses.js).
+  const repairLegacyEpisodes = async () => {
+    if (repairLock.current || !legacyEpisodes.length) return;
+    repairLock.current = true;
+    setRepairing(true);
+    let repaired = 0;
+    try {
+      for (let i = 0; i < legacyEpisodes.length; i += 100) {
+        const refs = legacyEpisodes.slice(i, i + 100).map(ep => doc(db, 'library_episodes', ep.id));
+        repaired += await runTransaction(db, async tx => {
+          const snapshots = await Promise.all(refs.map(ref => tx.get(ref)));
+          let count = 0;
+          for (const snap of snapshots) {
+            if (snap.exists() && isLegacyLibraryEpisode(snap.data())) {
+              tx.update(snap.ref, { course: 'en' });
+              count++;
+            }
+          }
+          return count;
+        });
+      }
+      invalidateLibraryCache();
+      alert(repaired + ' episódios recuperados para inglês. Os conteúdos originais foram preservados.');
+    } catch (err) {
+      console.error(err);
+      alert('A recuperação não terminou. ' + repaired + ' episódios já foram corrigidos; tente novamente para os demais.');
+    } finally {
+      invalidateLibraryCache();
+      await fetchEpisodes();
+      setRepairing(false);
+      repairLock.current = false;
+    }
   };
 
   const handleMigrateStatic = async () => {
-    if (!window.confirm(`Tem certeza que deseja migrar ${STATIC_EPISODES.length} episódios estáticos para o Firestore?`)) return;
+    if (adminCourse !== 'en' || loadError) return;
+    // A migração de material estático não é uma recuperação: só pode ocorrer num banco de inglês vazio.
+    const existing = await getDocsFromServer(collection(db, 'library_episodes'));
+    if (existing.docs.some(d => inCourse(d.data(), 'en'))) return alert('Já existem episódios em inglês. Use a recuperação de idioma, sem importar duplicatas.');
+    if (!window.confirm(`Importar ${STATIC_EPISODES.length} episódios originais? Use apenas se o banco estiver vazio.`)) return;
     setLoading(true);
     try {
       for (const ep of STATIC_EPISODES) {
         // Mapeia para o novo formato ou salva como está (evitando conflito com ID do documento vs ep.id estático)
-        const payload = { ...ep, originalId: ep.id, migratedAt: new Date().toISOString() };
+        const payload = { ...ep, course: 'en', originalId: ep.id, migratedAt: new Date().toISOString() };
         delete payload.id; // deixa o firestore criar um id
         await addDoc(collection(db, 'library_episodes'), payload);
       }
       alert("Migração concluída com sucesso!");
+      invalidateLibraryCache();
       fetchEpisodes();
     } catch (err) {
       console.error(err);
@@ -119,7 +173,8 @@ export default function LibraryAdminTab({ setLoading, adminCourse }) {
         transcript: transcript || null,
         vocabulary,
         questions,
-        updatedAt: new Date().toISOString()
+        updatedAt: new Date().toISOString(),
+        course: editingEpisode === 'new' ? adminCourse : editingEpisode.course || 'en'
       };
 
       if (editingEpisode !== 'new') {
@@ -128,6 +183,7 @@ export default function LibraryAdminTab({ setLoading, adminCourse }) {
         await addDoc(collection(db, 'library_episodes'), { ...payload, course: adminCourse, createdAt: new Date().toISOString() });
       }
       cancelEdit();
+      invalidateLibraryCache();
       fetchEpisodes();
     } catch (err) {
       console.error(err);
@@ -140,6 +196,7 @@ export default function LibraryAdminTab({ setLoading, adminCourse }) {
     if (!window.confirm("Excluir este episódio da biblioteca?")) return;
     setLoading(true);
     await deleteDoc(doc(db, 'library_episodes', id));
+    invalidateLibraryCache();
     fetchEpisodes();
   };
 
@@ -152,7 +209,7 @@ export default function LibraryAdminTab({ setLoading, adminCourse }) {
           <button onClick={() => { setShowResponses(false); startEdit(); }} style={{ padding: '8px 16px', background: 'var(--amber)', color: '#fff', border: 'none', borderRadius: 8, fontWeight: 'bold', cursor: 'pointer' }}>
             + Novo Conteúdo
           </button>
-          {episodes.length === 0 && (
+          {adminCourse === 'en' && !loadError && episodes.length === 0 && (
             <button onClick={handleMigrateStatic} style={{ padding: '8px 16px', background: '#333', color: '#fff', border: 'none', borderRadius: 8, fontWeight: 'bold', cursor: 'pointer' }}>
               ⚠️ Migrar libraryData.js
             </button>
@@ -160,6 +217,14 @@ export default function LibraryAdminTab({ setLoading, adminCourse }) {
         </div>
       </div>
 
+      {loadError && <p role="alert">Não foi possível consultar o banco de episódios. <button onClick={fetchEpisodes}>Tentar novamente</button></p>}
+      {!loadError && legacyEpisodes.length > 0 && (
+        <div role="status" style={{ padding: 16, border: '1px solid var(--amber)', borderRadius: 12, marginBottom: 16, display: 'grid', gap: 8 }}>
+          <strong>{legacyEpisodes.length} episódios antigos estão sem idioma e não aparecem para os alunos.</strong>
+          <span>Recupere os episódios de inglês sem criar cópias ou apagar conteúdo, respostas e progresso.</span>
+          <button type="button" disabled={repairing} onClick={repairLegacyEpisodes} style={{ justifySelf: 'start', padding: '10px 16px', background: 'var(--plum)', color: '#fff', border: 'none', borderRadius: 8, cursor: 'pointer' }}>{repairing ? 'Recuperando...' : 'Recuperar episódios antigos'}</button>
+        </div>
+      )}
       {showResponses ? <LibraryResponsesAdmin course={adminCourse} /> : <>
       <div style={{ marginBottom: 20 }}>
         <input 
