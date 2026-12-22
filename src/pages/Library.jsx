@@ -16,6 +16,8 @@ export default function Library() {
   const [selectedEpisode, setSelectedEpisode] = useState(null);
   
   const [episodes, setEpisodes] = useState(() => getCachedEpisodes(activeCourse) || []);
+  const [loadError, setLoadError] = useState(false);
+  const [retry, setRetry] = useState(0);
   const [loading, setLoading] = useState(() => !getCachedEpisodes(activeCourse));
 
   useEffect(() => {
@@ -23,12 +25,14 @@ export default function Library() {
     let cancelled = false;
     setSelectedEpisode(null);
     setEpisodes(getCachedEpisodes(activeCourse) || []);
-    getEpisodes(activeCourse)
+    setLoadError(false);
+    setLoading(!getCachedEpisodes(activeCourse));
+    getEpisodes(activeCourse, { refresh: true })
       .then(data => { if (!cancelled) setEpisodes(data); })
-      .catch(err => console.error(err))
+      .catch(err => { console.error(err); if (!cancelled) setLoadError(true); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [activeCourse]);
+  }, [activeCourse, retry]);
 
   // Read location state for global search selection
   useEffect(() => {
@@ -137,10 +141,11 @@ export default function Library() {
         </div>
       </div>
 
+      {loadError && <p role="alert" style={{ textAlign: 'center', color: 'var(--muted)' }}>{activeCourse === 'es' ? 'No se pudo actualizar la biblioteca.' : 'Não foi possível atualizar a biblioteca.'} <button onClick={() => setRetry(r => r + 1)}>{activeCourse === 'es' ? 'Reintentar' : 'Tentar novamente'}</button></p>}
       {/* Grid de Episódios */}
       {loading ? (
         <div style={{ textAlign: 'center', padding: 50, color: 'var(--muted)' }}>{t.loadingEpisodes}</div>
-      ) : filteredEpisodes.length === 0 ? (
+      ) : filteredEpisodes.length === 0 && loadError ? null : filteredEpisodes.length === 0 ? (
         <div style={{ textAlign: 'center', padding: 50, color: 'var(--muted)' }}>{t.noEpisodes}</div>
       ) : (
         <div className="episode-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 20 }}>
