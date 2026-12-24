@@ -483,8 +483,8 @@ export default function StudentHub({ section = 'home' }) {
         )}
 
         {!isReview && <>
-          <section className="home-news-shortcut"><a className="feature-card" href={newsSiteUrl(activeCourse)} target="_blank" rel="noopener noreferrer"><span className="feature-icon">🗞️</span><span className="feature-kicker">{h.newsKicker}</span><strong>{h.newsTitle}</strong><small>{h.newsText}</small></a></section>
           <HomeFeed />
+          <section className="home-news-shortcut"><a className="feature-card" href={newsSiteUrl(activeCourse)} target="_blank" rel="noopener noreferrer"><span className="feature-icon">🗞️</span><span className="feature-kicker">{h.newsKicker}</span><strong>{h.newsTitle}</strong><small>{h.newsText}</small></a></section>
         </>}
 
         {isReview && <>
