@@ -41,6 +41,17 @@ try {
   assert.equal(await page.locator('.review-hero').count(), 0);
   await page.locator('.mobile-bottom-nav').getByText('Progress', { exact: true }).click();
   await visible(page.getByText('Conquistas', { exact: true }));
+  await page.getByRole('button', { name: 'Alterar meta', exact: true }).click();
+  await page.getByRole('group', { name: 'Escolher meta', exact: true }).getByRole('button', { name: '14 dias', exact: true }).click();
+  await page.getByRole('button', { name: 'Salvar meta', exact: true }).click();
+  await visible(page.getByText('Meta atualizada.', { exact: true }));
+  assert.equal(await page.getByRole('progressbar', { name: 'Avanço da meta', exact: true }).getAttribute('aria-valuetext'), '2 dias / 14 dias');
+  await page.getByRole('button', { name: 'Alterar meta', exact: true }).click();
+  await page.getByRole('group', { name: 'Escolher meta', exact: true }).getByRole('button', { name: '7 dias', exact: true }).click();
+  await page.getByRole('button', { name: 'Cancelar', exact: true }).click();
+  assert.equal(await page.getByRole('progressbar', { name: 'Avanço da meta', exact: true }).getAttribute('aria-valuetext'), '2 dias / 14 dias');
+  await page.locator('.progress-details').screenshot({ path: '/tmp/hub-progress-goals.png' });
+
   await page.getByRole('button', { name: /8 palavras estudadas/ }).click();
   await visible(page.getByRole('dialog', { name: 'Palavras estudadas', exact: true }));
   assert.equal(await page.locator('.progress-words-list li').count(), 8);
@@ -62,6 +73,11 @@ try {
   await visible(page.getByRole('dialog'));
   await page.getByRole('dialog').getByRole('button', { name: 'ES', exact: true }).click();
   assert.deepEqual(await page.locator('.mobile-bottom-nav .mobile-tab').allTextContents(), ['Inicio', 'Repaso', 'Juegos', 'Biblioteca', 'Progreso']);
+  await visible(page.getByRole('button', { name: 'Cambiar meta', exact: true }));
+  await page.getByRole('button', { name: 'Cambiar meta', exact: true }).click();
+  await visible(page.getByRole('button', { name: 'Guardar meta', exact: true }));
+  await page.getByRole('button', { name: 'Cancelar', exact: true }).click();
+
   await page.getByRole('button', { name: /1 palabras estudiadas/ }).click();
   await visible(page.getByRole('dialog', { name: 'Palabras estudiadas', exact: true }));
   assert.equal(await page.locator('.progress-words-list li').count(), 1);
@@ -71,6 +87,11 @@ try {
   await page.locator('.mobile-bottom-nav').getByText('Inicio', { exact: true }).click();
   await visible(page.getByText('El Tiempo de Fluencia', { exact: true }));
   await visible(page.getByText('Noticias a tu nivel', { exact: true }));
+  await visible(page.getByText('Próxima clase', { exact: true }));
+  await visible(page.getByRole('link', { name: 'Entrar en clase', exact: true }));
+  await visible(page.getByText('Horario', { exact: true }));
+  await visible(page.getByText('Duración', { exact: true }));
+
   await page.getByRole('button', { name: 'Mi cuenta', exact: true }).click();
   await page.keyboard.press('Escape');
   assert.equal(await page.getByRole('dialog').count(), 0);

@@ -12,6 +12,7 @@ for (let i = 1; i <= 4; i++) put(`weeks/w${i}`, { studentId: 'u1', course: 'en',
 put('weeks/wes', { studentId: 'u1', course: 'es', title: 'Pronombres', description: 'Material en español', createdAt: '2026-12-15T20:00:00Z' });
 put('submissions/w4', { studentId: 'u1', course: 'en', status: 'submitted' });
 put('lesson_series/s1', { studentId: 'u1', course: 'en', plan: 'Fluency', updatedAt: 'v1', rules: [{ from: '2026-12-22', weekdays: [2, 4], time: '19:00', timeZone: 'America/Sao_Paulo', durationMinutes: 60, meetUrl: 'https://meet.google.com/abc-defg-hij', weekId: 'w1' }] });
+put('lesson_series/ses', { studentId: 'u1', course: 'es', plan: 'Fluency', updatedAt: 'es1', rules: [{ from: '2026-12-24', weekdays: [4], time: '21:00', timeZone: 'America/Sao_Paulo', durationMinutes: 60, meetUrl: 'https://meet.google.com/abc-defg-hij', weekId: 'wes' }] });
 for (let i = 1; i <= 8; i++) {
   put(`vocabulary_global/v${i}`, { term: `word ${i}`, translation: `palavra ${i}`, course: 'en' });
   put(`users/u1/flashcard_progress/v${i}`, { nextReviewDate: i === 8 ? '2027-01-01' : today, repetitions: i % 3, wordId: `v${i}` });

@@ -4,20 +4,19 @@ import { collection, getDocs, query, where } from 'firebase/firestore';
 import { db } from '../config/firebase';
 import { useAuth } from '../context/AuthContext';
 import { visibleBadges, getBadgeText } from '../data/badges';
-import { levelProgress } from '../data/xp';
-import { STREAK_GOALS, wordStatus } from '../data/srs';
+import { wordStatus } from '../data/srs';
 import { getSavedDailyWords } from '../data/dailyVocabulary';
 import { inCourse } from '../data/courses';
 import { fetchByIds } from '../services/firestoreHelpers';
+import ProgressGoals from '../components/progress/ProgressGoals';
 import ProgressWordDialog from '../components/progress/ProgressWordDialog';
 import '../components/schedule/schedule.css';
 
 export default function Progress() {
-  const { currentUser, userData, activeCourse, setStreakGoal } = useAuth();
+  const { currentUser, userData, activeCourse } = useAuth();
   const es = activeCourse === 'es';
   const [stats, setStats] = useState(null);
   const [error, setError] = useState(false);
-  const [saving, setSaving] = useState(false);
   const [retry, setRetry] = useState(0);
   const [wordView, setWordView] = useState(null);
   useEffect(() => {
@@ -43,8 +42,6 @@ export default function Progress() {
     })();
     return () => { alive = false; };
   }, [currentUser.uid, activeCourse, retry]); // eslint-disable-line react-hooks/exhaustive-deps
-  const xp = levelProgress(userData?.xp || 0);
-  const goal = userData?.streakGoal || 3;
   const owned = new Set(userData?.badges || []);
   return <main className="hub-page">
     <p className="eyebrow">{es ? 'Tu evolución' : 'Sua evolução'}</p><h1>{es ? 'Progreso' : 'Progress'}</h1>
@@ -56,7 +53,7 @@ export default function Progress() {
     </div>}
     {wordView && stats && <ProgressWordDialog words={stats.vocabulary} masteredOnly={wordView === 'mastered'} course={activeCourse} onClose={() => setWordView(null)} />}
     <h2>{es ? 'Metas y nivel de tu perfil' : 'Metas e nível do seu perfil'}</h2><p style={{ color: 'var(--muted)' }}>{es ? 'El XP, la racha y las insignias reúnen tu actividad de todos los idiomas.' : 'XP, sequência de estudos e conquistas reúnem sua atividade em todos os idiomas.'}</p>
-    <div className="progress-grid"><div className="progress-stat"><strong>{es ? 'Nivel' : 'Nível'} {xp.level}</strong><span>{userData?.xp || 0} XP · {xp.toNext} XP {es ? 'para el siguiente nivel' : 'para o próximo nível'}</span><progress max="100" value={xp.pct} style={{ width: '100%', marginTop: 18 }} aria-label={es ? 'Avance de nivel' : 'Avanço de nível'} /></div><div className="progress-stat"><strong>{userData?.currentStreak || 0} / {goal}</strong><span>{es ? 'días seguidos / meta' : 'dias seguidos / meta'}</span><label style={{ display: 'block', marginTop: 14 }}>{es ? 'Cambiar meta' : 'Alterar meta'}<select aria-label={es ? 'Cambiar meta' : 'Alterar meta'} disabled={saving} value={goal} onChange={async e => { setSaving(true); try { await setStreakGoal(Number(e.target.value)); } catch { setError(true); } finally { setSaving(false); } }}>{STREAK_GOALS.map(g => <option key={g} value={g}>{g} {es ? 'días' : 'dias'}</option>)}</select></label></div></div>
+    <ProgressGoals />
     <h2>{es ? 'Logros' : 'Conquistas'}</h2><div className="progress-badges">{visibleBadges().map(b => <article key={b.id} className="progress-badge" style={{ opacity: owned.has(b.id) ? 1 : .5 }}><span style={{ fontSize: '2rem', filter: owned.has(b.id) ? undefined : 'grayscale(1)' }}>{b.icon}</span><h3>{getBadgeText(b, activeCourse).title}</h3><small>{getBadgeText(b, activeCourse).description}</small><small>{owned.has(b.id) ? (es ? 'Conseguido' : 'Conquistado') : (es ? 'Por conseguir' : 'A conquistar')}</small></article>)}</div>
     <p><Link className="lesson-secondary" to="/viagem">{es ? 'Mi viaje' : 'Minha viagem'}</Link><Link className="lesson-secondary" to="/history">{es ? 'Historial de clases' : 'Histórico de aulas'}</Link></p>
   </main>;
