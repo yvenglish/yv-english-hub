@@ -8,7 +8,6 @@ import NotificationSync from './components/NotificationSync';
 import XpToast from './components/xp/XpToast';
 import JourneyFlightWatcher from './components/journey/JourneyFlightWatcher';
 import { FEATURES } from './data/features';
-import Navbar from './components/layout/Navbar';
 import StudentLayout from './components/layout/StudentLayout';
 
 const Login = React.lazy(() => import('./pages/Login'));
@@ -19,6 +18,7 @@ const Account = React.lazy(() => import('./pages/Account'));
 const Library = React.lazy(() => import('./pages/Library'));
 const Glossary = React.lazy(() => import('./pages/Glossary'));
 const VoiceLab = React.lazy(() => import('./pages/VoiceLab'));
+const Progress = React.lazy(() => import('./pages/Progress'));
 const History = React.lazy(() => import('./pages/History'));
 const Journey = React.lazy(() => import('./pages/Journey'));
 
@@ -84,25 +84,21 @@ function App() {
           
           {/* Rotas do Aluno agrupadas no StudentLayout */}
           <Route element={<PrivateRoute><StudentLayout /></PrivateRoute>}>
-            <Route path="/" element={<StudentHub />} />
+            <Route path="/" element={<StudentHub key="home" />} />
+            <Route path="/review" element={<StudentHub key="review" section="review" />} />
+            <Route path="/progress" element={<Progress />} />
             <Route path="/flashcards" element={<Flashcards />} />
             <Route path="/library" element={<Library />} />
             <Route path="/voice-lab" element={FEATURES.voiceLab ? <VoiceLab /> : <Navigate to="/" replace />} />
             <Route path="/glossary" element={<Glossary />} />
+            <Route path="/account" element={<Account />} />
             <Route path="/history" element={<History />} />
             <Route path="/viagem" element={<Journey />} />
           </Route>
 
           <Route path="/admin" element={<PrivateRoute requireMaster><AdminHub /></PrivateRoute>} />
 
-          <Route path="/account" element={
-            <PrivateRoute>
-              <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
-                <Navbar />
-                <Account />
-              </div>
-            </PrivateRoute>
-          } />
+
         </Routes>
       </Suspense>
     </BrowserRouter>

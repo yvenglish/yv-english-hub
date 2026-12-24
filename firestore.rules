@@ -114,6 +114,20 @@ service cloud.firestore {
       allow write: if isTeacher();
     }
 
+    // Agenda: only the teacher writes. Students read their course and their own meetings.
+    match /lesson_series/{id} {
+      allow read: if isTeacher() || (ownsExisting() && enrolled(resource.data.course));
+      allow write: if isTeacher();
+    }
+    match /lesson_occurrences/{id} {
+      allow read: if isTeacher() || (ownsExisting() && enrolled(resource.data.course));
+      allow write: if isTeacher();
+    }
+    match /lesson_breaks/{id} {
+      allow read: if isTeacher() || (enrolled(resource.data.course) && (resource.data.studentId == uid() || resource.data.studentId == 'all'));
+      allow write: if isTeacher();
+    }
+
     // Daily Content agendado: aluno vê os seus, o Auto-Pilot cria/remove, e ele responde
     match /daily_assignments/{id} {
       allow read: if isTeacher() || ownsExisting();

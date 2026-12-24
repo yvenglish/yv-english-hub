@@ -7,9 +7,6 @@ import { useAuth } from '../../context/AuthContext';
 import { UI_TEXTS } from '../../data/uiTexts';
 import { inCourse, getLevelLabel } from '../../data/courses';
 import { getLatestNews, articleUrl, newsSiteUrl } from '../../services/newsService';
-import { REVIEW_BATCH_SIZE } from '../../data/srs';
-import { fetchByIds } from '../../services/firestoreHelpers';
-import { getSavedDailyWords } from '../../data/dailyVocabulary';
 import { getEpisodes } from '../../services/libraryCache';
 import { FEATURES } from '../../data/features';
 
@@ -46,38 +43,25 @@ function FeedCard({ kicker, title, text, cta, image, emoji, onClick, href }) {
 
 // Feed "Para você hoje": notícias do The Fluency News, Daily Review, um episódio e um desafio ainda não feitos.
 // onDueCount devolve à home quantas palavras há para revisar (usado no painel "Hoje").
-export default function HomeFeed({ onDueCount }) {
-  const { userData, activeCourse, getDueFlashcards } = useAuth();
+export default function HomeFeed() {
+  const { userData, activeCourse } = useAuth();
   const h = UI_TEXTS[activeCourse];
-  const dailyWords = getSavedDailyWords(userData, activeCourse);
-  const dailyKey = dailyWords.map(w => w.id).join(',');
   const navigate = useNavigate();
 
   const [news, setNews] = useState([]);
-  const [dueCount, setDueCount] = useState(0);
   const [episode, setEpisode] = useState(null);
   const [challenge, setChallenge] = useState(null);
 
   useEffect(() => {
     let alive = true;
     const load = async () => {
-      const [latest, due, episodes, challengesSnap] = await Promise.all([
+      const [latest, episodes, challengesSnap] = await Promise.all([
         getLatestNews(activeCourse, 3),
-        getDueFlashcards().catch(() => []),
         getEpisodes(activeCourse).catch(() => []),
         FEATURES.voiceLab ? getDocs(query(collection(db, 'voice_lab_challenges'), where('course', '==', activeCourse))).catch(() => null) : null
       ]);
       if (!alive) return;
       setNews(latest);
-
-      // Só conta palavras do curso ativo
-      const personalIds = new Set(dailyWords.map(w => w.id));
-      const dueWords = await fetchByIds('vocabulary_global', due.map(d => d.wordId).filter(id => !personalIds.has(id)), activeCourse).catch(() => []);
-      if (!alive) return;
-      const courseWordIds = new Set([...personalIds, ...dueWords.filter(w => inCourse(w, activeCourse)).map(w => w.id)]);
-      const count = due.filter(d => courseWordIds.has(d.wordId)).length;
-      setDueCount(count);
-      onDueCount?.(count);
 
       const doneEpisodes = userData?.libraryProgress || [];
       setEpisode(pickRandom(episodes.filter(e => inCourse(e, activeCourse) && !doneEpisodes.includes(e.id))));
@@ -87,26 +71,13 @@ export default function HomeFeed({ onDueCount }) {
     };
     load();
     return () => { alive = false; };
-  }, [activeCourse, dailyKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [activeCourse]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const hasFeed = news.length || episode || challenge;
 
   return (
     <>
       <style>{'.feed-card { transition: 0.25s; } .feed-card:hover { transform: translateY(-4px); border-color: var(--amber) !important; } .review-hero { transition: 0.25s; } .review-hero:hover { transform: translateY(-3px); } .feed-scroll::-webkit-scrollbar { height: 6px; } .feed-scroll::-webkit-scrollbar-thumb { background: var(--line); border-radius: 99px; }'}</style>
-      {/* Daily Review em destaque na home */}
-      {dueCount > 0 && (
-        <section className="section-block">
-          <button type="button" onClick={() => navigate('/flashcards')} className="review-hero" style={{ width: '100%', textAlign: 'left', cursor: 'pointer', border: 'none', borderRadius: 28, padding: '28px 30px', color: '#fff', background: 'radial-gradient(circle at 90% 10%, rgba(240,154,74,0.45), transparent 45%), linear-gradient(135deg, var(--plum), var(--plum-mid))', boxShadow: '0 18px 40px rgba(0,0,0,0.25)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 20, flexWrap: 'wrap' }}>
-            <span style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <span style={{ fontSize: '0.75rem', fontWeight: 800, letterSpacing: '0.18em', textTransform: 'uppercase', color: 'var(--amber-soft)' }}>🔥 {h.feedReview}</span>
-              <strong style={{ fontFamily: '"Playfair Display", serif', fontSize: '1.9rem', lineHeight: 1.15 }}>{h.feedReviewText(Math.min(dueCount, REVIEW_BATCH_SIZE))}</strong>
-            </span>
-            <span style={{ background: '#fff', color: 'var(--plum)', padding: '12px 22px', borderRadius: 99, fontWeight: 800, whiteSpace: 'nowrap' }}>{h.feedReviewCta}</span>
-          </button>
-        </section>
-      )}
-
       <JourneyCard />
 
       {hasFeed ? (

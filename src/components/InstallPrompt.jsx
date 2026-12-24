@@ -68,7 +68,7 @@ export default function InstallPrompt() {
   return (
     <div style={{
       position: 'fixed',
-      bottom: 20,
+      bottom: 'calc(20px + var(--mobile-nav-offset, 0px))',
       left: '50%',
       transform: 'translateX(-50%)',
       width: 'calc(100% - 40px)',

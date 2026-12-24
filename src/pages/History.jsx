@@ -8,8 +8,8 @@ import { inCourse } from '../data/courses';
 
 // Mês da semana: usa ano/mês escolhidos no admin ou, sem eles, a data de criação
 const monthKey = (week) => {
-  if (week.year && week.month) return `${week.year}-${String(week.month).padStart(2, '0')}`;
-  const d = new Date(week.createdAt || 0);
+  if (!week.lessonDate && week.year && week.month) return `${week.year}-${String(week.month).padStart(2, '0')}`;
+  const d = new Date(week.lessonDate || week.createdAt || 0);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 };
 
@@ -61,7 +61,7 @@ export default function History() {
         ]);
 
         const allWeeks = weeksSnap.docs.map(d => ({ id: d.id, ...d.data() })).filter(w => inCourse(w, activeCourse));
-        allWeeks.sort((a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0));
+        allWeeks.sort((a, b) => new Date(a.lessonDate || a.createdAt || 0) - new Date(b.lessonDate || b.createdAt || 0));
         setWeeks(allWeeks.map((w, i) => ({ ...w, number: i + 1 })).reverse());
 
         const bank = Object.fromEntries(bankSnap.docs.map(d => [d.id, d.data()]));
@@ -137,7 +137,7 @@ export default function History() {
               <h2 style={{ fontSize: '1rem', textTransform: 'uppercase', letterSpacing: '0.12em', color: 'var(--amber)', margin: '0 0 12px' }}>{monthLabel(g.key)}</h2>
               <div className="weeks-grid">
                 {g.weeks.map(week => (
-                  <article key={week.id} className="week-card" onClick={() => navigate('/', { state: { openWeekId: week.id, _t: Date.now() } })}>
+                  <article key={week.id} className="week-card" onClick={() => navigate('/review', { state: { openWeekId: week.id, _t: Date.now() } })}>
                     <div className="card-head">
                       <p className="card-number">{h.weekLabel} {week.number}</p>
                       <h2 className="card-title">{week.title}</h2>
@@ -190,7 +190,7 @@ export default function History() {
       )}
 
       {reading && (
-        <div onClick={() => setReading(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(10,6,18,0.7)', backdropFilter: 'blur(8px)', zIndex: 1000, display: 'flex', justifyContent: 'center', alignItems: 'center', padding: 20 }}>
+        <div onClick={() => setReading(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(10,6,18,0.7)', backdropFilter: 'blur(8px)', zIndex: 2000, display: 'flex', justifyContent: 'center', alignItems: 'center', padding: 20 }}>
           <div onClick={e => e.stopPropagation()} style={{ background: 'var(--paper)', width: '100%', maxWidth: 720, maxHeight: '90vh', overflowY: 'auto', borderRadius: 28, border: '1px solid var(--line)', padding: '30px 30px 20px', color: 'var(--text)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'flex-start' }}>
               <h2 style={{ fontFamily: '"Playfair Display", serif', margin: '0 0 20px' }}>{reading.content.title}</h2>

@@ -1,0 +1,39 @@
+# Mobile navigation, review and lesson agenda
+
+The student shell now has Home, Review, Games, Library and Progress. Spanish labels follow the active course. The bottom bar is only displayed at widths up to 768px; desktop uses the top navigation. Account/settings/search/history remain in the avatar menu.
+
+Review reuses the current Daily assignment/answer flow and flashcard study engine. It only displays the due review batch, the Daily inline, the three latest material records and older pending tasks. Games retains assigned decks and their mastery meters. Existing week IDs, submissions, flashcard progress, XP and game scores are not migrated or replaced.
+
+## Calendar
+
+- `lesson_series`: student/course, plan, and weekly rule segments. Each rule stores its own IANA time zone, local start/end dates, weekdays, wall-clock time, duration, optional Meet URL and week ID.
+- `lesson_occurrences`: sparse exceptions keyed by `seriesId_originalDate`. Moving an occurrence preserves this identity, its material link, and its registration state. Changing a series does not erase detached exceptions or registered occurrences.
+- `lesson_breaks`: inclusive local date periods for one student or all students in a course.
+
+Recurrence expands using Temporal and IANA zone rules, not a fixed UTC offset. The card converts the next valid occurrence into the student's browser time zone and shows that zone explicitly. The source agenda's time zone stays fixed across devices. Nonexistent/ambiguous initial local times are rejected; future daylight-saving gaps use Temporal's compatible forward adjustment and overlaps occur once.
+
+Foundation and Fluency last 60 minutes. Performance accepts 15–480 minutes. The optional material selected when creating a pattern belongs to its first occurrence; it is not repeatedly overwritten by later registrations. Other occurrences can link their own weeks. Multiple weekly days can share one time; add another weekly pattern for different times. A per-occurrence edit does not change subsequent meetings. Following edits segment the rule, preserving past rules. Cancelled occurrences and recess periods do not become pending registrations. No existing student receives an invented schedule: the teacher registers their real start date and pattern first.
+
+## Quick registration
+
+The admin's persistent pending list is derived from elapsed, non-cancelled/non-recess occurrences. It does not need a background job. It refreshes every 30 seconds while the admin is open, and on reload. It disappears only after a successful record or an explicit no-record choice. No-record can be undone.
+
+Registration uses a Firestore transaction to save the occurrence and existing `weeks` record together. A new record has deterministic ID `lesson_<occurrenceId>`. Existing links and submission records survive. Linking an existing material requires the same student and course. A concurrent occurrence or series update produces a conflict instead of an overwrite. Materials therefore appear in the existing History and the Review without a second history store.
+
+## Deployment
+
+Build the app normally. Before exposing the schedule UI in production, deploy the accompanying Firestore rules and indexes to the existing Firebase project:
+
+```
+firebase deploy --only firestore:rules,firestore:indexes --project yv-hub-2253d
+```
+
+The new collections are teacher-write-only. Active students may read only their own course's meetings and their personal/course-wide recesses. Existing data does not need a backfill. Permissions/index failures are shown as errors, not an empty successful schedule. Do not point tests at production credentials.
+
+## Validation
+
+- `npm test`: existing learning rules plus recurrence, time zones, DST, exceptions, recess, durations and link validation.
+- `npm run build` and `npm run lint`.
+- `npx playwright install chromium` then `npm run test:ui`. Optionally set `CHROMIUM_PATH` to an installed Chromium executable. This starts a separate Vite test harness with in-memory Firebase fixtures; production configuration never loads the mocks. It covers mobile/desktop widths, course translation, Review versus Games, transaction failure, quick registration, per-occurrence rescheduling, plan durations, recess/cancellation and History.
+
+Store real schedule data and use the built production app only after Firebase rules/indexes are deployed. Live Firebase connectivity and store publication are separate from the local fixture tests. Native App Store/Play Store packaging remains future work.

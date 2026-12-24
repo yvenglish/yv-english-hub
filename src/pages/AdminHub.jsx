@@ -1,3 +1,4 @@
+import AdminSchedule from '../components/schedule/AdminSchedule';
 import { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
@@ -29,6 +30,7 @@ const DECK_GAME_MODES = [
 ];
 
 const ADMIN_TAB_LABELS = {
+  agenda: 'Agenda e registros',
   analytics: 'Analytics',
   students: 'Alunos',
   diagnosticos: 'Diagnósticos',
@@ -853,6 +855,7 @@ export default function AdminHub() {
           </div>
         </header>
 
+        <div style={{ maxWidth: 1040, margin: '0 auto', padding: '0 20px' }}><AdminSchedule key={`${adminCourse}-${s.id}`} students={students} weeks={weeks} course={adminCourse} studentId={s.id} onSaved={fetchWeeks} /></div>
         <main className="admin-grid-2" style={{ maxWidth: 1040, margin: '0 auto', padding: '34px 20px' }}>
           <div>
             <h2 style={{ borderBottom: '1px solid var(--line)', paddingBottom: 10 }}>Semanas de Aula ({sWeeks.length})</h2>
@@ -1021,12 +1024,14 @@ export default function AdminHub() {
         </div>
 
         <div className="admin-main-tabs">
-          {['analytics', 'students', 'diagnosticos', 'correções', 'weeks', 'daily', 'vocabulary', 'games', 'library', 'voice-lab', 'extra'].map(tab => (
+          {['analytics', 'agenda', 'students', 'diagnosticos', 'correções', 'weeks', 'daily', 'vocabulary', 'games', 'library', 'voice-lab', 'extra'].map(tab => (
             <button key={tab} onClick={() => setActiveTab(tab)} style={{ padding: '10px 20px', whiteSpace: 'nowrap', borderRadius: 999, border: activeTab === tab ? 'none' : '1px solid var(--line)', background: activeTab === tab ? 'var(--plum)' : 'transparent', color: activeTab === tab ? '#fff' : 'var(--text)', cursor: 'pointer', fontWeight: 800, textTransform: 'capitalize' }}>
               {ADMIN_TAB_LABELS[tab]}
             </button>
           ))}
         </div>
+
+        <AdminSchedule key={`${adminCourse}-${activeTab === 'agenda'}`} students={students} weeks={weeks} course={adminCourse} compact={activeTab !== 'agenda'} onSaved={fetchWeeks} />
 
         {activeTab === 'analytics' && (
           <AnalyticsDashboard students={students} globalAssignments={globalAssignments} onSelectStudent={setSelectedStudentProfile} />
