@@ -1,0 +1,17 @@
+.student-welcome {
+  width: 100%;
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 28px 20px 0;
+  color: var(--text);
+}
+.student-welcome-meta { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.student-welcome-date { margin: 0; color: var(--muted); font-size: .76rem; line-height: 1.5; }
+.student-welcome-date::first-letter { text-transform: uppercase; }
+.student-welcome-course { flex-shrink: 0; color: var(--amber); font-size: .65rem; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; border: 1px solid var(--line); border-radius: 99px; padding: 5px 10px; }
+.student-welcome h1 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 12px; margin: 20px 0 19px; }
+.student-welcome-greeting { font-family: 'DM Sans', system-ui, sans-serif; font-size: clamp(1.1rem, 3vw, 1.35rem); font-weight: 400; color: var(--muted); }
+.student-welcome-name { min-width: 0; overflow-wrap: anywhere; font-family: 'Playfair Display', Georgia, serif; font-size: clamp(2.6rem, 8vw, 3.7rem); line-height: 1.1; font-weight: 500; letter-spacing: -.035em; color: var(--text); }
+.student-welcome-rule { height: 1px; background: var(--line); position: relative; }
+.student-welcome-rule::before { content: ''; position: absolute; left: 0; top: 0; width: 38px; height: 1px; background: var(--amber); }
+@media (min-width: 769px) { .student-welcome { padding-top: 36px; } }

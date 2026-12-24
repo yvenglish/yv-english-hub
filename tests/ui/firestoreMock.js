@@ -16,6 +16,7 @@ for (let i = 1; i <= 8; i++) {
   put(`vocabulary_global/v${i}`, { term: `word ${i}`, translation: `palavra ${i}`, course: 'en' });
   put(`users/u1/flashcard_progress/v${i}`, { nextReviewDate: i === 8 ? '2027-01-01' : today, repetitions: i % 3, wordId: `v${i}` });
 }
+put('users/u1/flashcard_progress/esword', { nextReviewDate: '2027-01-01', repetitions: 2, wordId: 'esword' });
 put('vocabulary_global/esword', { term: 'casa', translation: 'casa', course: 'es' });
 put('decks/d1', { title: 'Meu deck', description: 'Deck completo', course: 'en', wordIds: Array.from({ length: 8 }, (_, i) => `v${i + 1}`) });
 put('vocab_assignments/a1', { studentId: 'u1', course: 'en', type: 'deck', deckId: 'd1' });

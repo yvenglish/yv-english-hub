@@ -41,10 +41,33 @@ try {
   assert.equal(await page.locator('.review-hero').count(), 0);
   await page.locator('.mobile-bottom-nav').getByText('Progress', { exact: true }).click();
   await visible(page.getByText('Conquistas', { exact: true }));
+  await page.getByRole('button', { name: /8 palavras estudadas/ }).click();
+  await visible(page.getByRole('dialog', { name: 'Palavras estudadas', exact: true }));
+  assert.equal(await page.locator('.progress-words-list li').count(), 8);
+  assert.equal(await page.getByRole('dialog').getByText('casa', { exact: true }).count(), 0);
+  await page.getByRole('searchbox', { name: 'Buscar palavra ou tradução', exact: true }).fill('palavra 2');
+  assert.equal(await page.locator('.progress-words-list li').count(), 1);
+  await visible(page.getByRole('dialog').getByText('word 2', { exact: true }));
+  await page.getByRole('searchbox').fill('no-result');
+  await visible(page.getByText('Nenhuma palavra encontrada.', { exact: true }));
+  await page.keyboard.press('Escape');
+  assert.equal(await page.getByRole('dialog').count(), 0);
+  await page.getByRole('button', { name: /3 palavras consolidadas/ }).click();
+  await visible(page.getByRole('dialog', { name: 'Palavras consolidadas', exact: true }));
+  assert.equal(await page.locator('.progress-words-list li').count(), 3);
+  await page.screenshot({ path: '/tmp/hub-progress-words.png' });
+  await page.getByRole('button', { name: 'Fechar lista', exact: true }).click();
+
   await page.getByRole('button', { name: 'Minha Conta', exact: true }).click();
   await visible(page.getByRole('dialog'));
   await page.getByRole('dialog').getByRole('button', { name: 'ES', exact: true }).click();
   assert.deepEqual(await page.locator('.mobile-bottom-nav .mobile-tab').allTextContents(), ['Inicio', 'Repaso', 'Juegos', 'Biblioteca', 'Progreso']);
+  await page.getByRole('button', { name: /1 palabras estudiadas/ }).click();
+  await visible(page.getByRole('dialog', { name: 'Palabras estudiadas', exact: true }));
+  assert.equal(await page.locator('.progress-words-list li').count(), 1);
+  assert.equal(await page.getByRole('dialog').getByText('word 2', { exact: true }).count(), 0);
+  await page.getByRole('button', { name: 'Cerrar lista', exact: true }).click();
+
   await page.locator('.mobile-bottom-nav').getByText('Inicio', { exact: true }).click();
   await visible(page.getByText('El Tiempo de Fluencia', { exact: true }));
   await visible(page.getByText('Noticias a tu nivel', { exact: true }));

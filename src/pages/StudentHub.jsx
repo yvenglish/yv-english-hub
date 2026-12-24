@@ -1,3 +1,4 @@
+import '../components/home/studentWelcome.css';
 import Flashcards from './Flashcards';
 import NextLessonCard from '../components/schedule/NextLessonCard';
 import { newsSiteUrl } from '../services/newsService';
@@ -221,6 +222,9 @@ export default function StudentHub({ section = 'home' }) {
   };
 
   const studentName = userData?.name || 'Aluno';
+  const welcomeDate = new Intl.DateTimeFormat(activeCourse === 'es' ? 'es-ES' : 'pt-BR', {
+    weekday: 'long', day: 'numeric', month: 'long'
+  }).format(new Date());
   // Conteúdos extras ainda não vistos (até 3). Os vistos saem da home na próxima visita e ficam no Histórico.
   const seenAtLoad = userData?.completedExtraContents || [];
   const unseenExtras = extraContents.filter(c => !seenAtLoad.includes(c.id)).slice(0, 3);
@@ -445,7 +449,19 @@ export default function StudentHub({ section = 'home' }) {
 
   return (
     <div className="site-shell unlocked">
-      {isReview ? <div className="review-heading"><p className="eyebrow">{activeCourse === 'es' ? 'Tu práctica de hoy' : 'Sua prática de hoje'}</p><h1>{activeCourse === 'es' ? 'Repaso' : 'Review'}</h1></div> : <header className="hero" style={{ paddingTop: 24 }}><div className="hero-inner"><p className="eyebrow">{h.eyebrow}</p><h1>{activeCourseInfo.greeting}, <em>{studentName}</em> ✦</h1></div></header>}
+      {isReview ? <div className="review-heading"><p className="eyebrow">{activeCourse === 'es' ? 'Tu práctica de hoy' : 'Sua prática de hoje'}</p><h1>{activeCourse === 'es' ? 'Repaso' : 'Review'}</h1></div> : (
+        <header className="student-welcome">
+          <div className="student-welcome-meta">
+            <p className="student-welcome-date">{welcomeDate}</p>
+            <span className="student-welcome-course">{activeCourseInfo.label}</span>
+          </div>
+          <h1>
+            <span className="student-welcome-greeting">{activeCourseInfo.greeting},</span>{' '}
+            <em className="student-welcome-name">{studentName}{activeCourse === 'es' ? '!' : ''}</em>
+          </h1>
+          <div className="student-welcome-rule" aria-hidden="true" />
+        </header>
+      )}
 
       <main>
         {!isReview && <NextLessonCard weeks={weeks} />}
