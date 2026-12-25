@@ -200,7 +200,7 @@ export default function VoiceLabPlayer({ challenge, onBack }) {
   const currentProgress = baseProgress + stepProgress;
 
   return (
-    <div style={{ maxWidth: 800, margin: '0 auto', padding: '20px', minHeight: '80vh', display: 'flex', flexDirection: 'column' }}>
+    <div data-pwa-busy={isRecording || recordedBlobUrl ? 'true' : undefined} style={{ maxWidth: 800, margin: '0 auto', padding: '20px', minHeight: '80vh', display: 'flex', flexDirection: 'column' }}>
       
       {/* Header & Progress */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 20, marginBottom: 30 }}>

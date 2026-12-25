@@ -157,7 +157,7 @@ export default function WeekTask({ week }) {
   const formatTime = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
   return (
-    <div>
+    <div data-pwa-busy={!submission && Boolean(text.trim() || audioBlob || isRecording || sending) ? 'true' : undefined}>
       <h3 style={titleStyle}>{h.taskTitle} · {getTaskTypeLabel(task.type, activeCourse)}</h3>
       <div style={{ ...boxStyle, display: 'grid', gap: 16 }}>
         <p style={{ margin: 0, fontSize: '1.05rem', lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>{task.prompt}</p>
