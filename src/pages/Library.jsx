@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
+import { scrollPageToTop } from '../services/pageScroll';
 import { getLevelLabel } from '../data/courses';
 import { useAuth } from '../context/AuthContext';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -40,7 +41,7 @@ export default function Library() {
       const targetEp = episodes.find(e => e.id === location.state.openEpisodeId);
       if (targetEp) {
         setSelectedEpisode(targetEp);
-        window.scrollTo(0, 0); // Garante que o usuário veja o player no topo
+        scrollPageToTop(); // Garante que o usuário veja o player no topo
       }
     }
   }, [location.state?.openEpisodeId, location.state?._t, episodes]);

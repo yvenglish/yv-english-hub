@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { scrollPageToTop } from '../../services/pageScroll';
 import { collection, getDocs, query, where } from 'firebase/firestore';
 import { db } from '../../config/firebase';
 import { useAuth } from '../../context/AuthContext';
@@ -42,7 +43,7 @@ export default function GamesSection({ onPlayingChange, excludeIds = [] }) {
     setResult(null);
     setRound(r => r + 1);
     onPlayingChange?.(true);
-    window.scrollTo(0, 0);
+    scrollPageToTop();
   };
 
   const close = () => {

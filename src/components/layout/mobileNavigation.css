@@ -27,6 +27,7 @@
     background: var(--paper);
     border-top: 1px solid var(--line);
     box-shadow: 0 -4px 24px rgba(20, 10, 30, .06);
+    touch-action: none;
   }
 
   .mobile-tab {
@@ -88,6 +89,37 @@
   .mobile-menu-heading h2 { margin: 0; font-size: 1.25rem; }
   .mobile-menu-close { display: grid; place-items: center; width: 44px; border: 0; border-radius: 50%; background: rgba(255,255,255,.08); color: white; }
   .student-layout .floating-btns { bottom: calc(var(--mobile-nav-offset) + 16px); }
+}
+
+/* Installed apps use a non-scrolling shell. The tab bar has its own flex row,
+   so iOS elastic page scrolling cannot displace a fixed footer over the feed. */
+@media (max-width: 768px) {
+  html.pwa-student-shell, .pwa-student-shell body, .pwa-student-shell #root {
+    height: 100%;
+    overflow: hidden;
+    overscroll-behavior-y: none;
+  }
+  .pwa-student-shell .student-layout {
+    height: 100%;
+    min-height: 0 !important;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: 0;
+  }
+  .pwa-student-shell .student-layout > .navbar { position: relative; order: 0; }
+  .pwa-student-shell .student-content {
+    order: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior-y: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .pwa-student-shell .student-content > * { flex-shrink: 0; }
+  .pwa-student-shell .mobile-bottom-nav {
+    position: relative;
+    inset: auto;
+    order: 2;
+    flex-shrink: 0;
+  }
 }
 
 @media (min-width: 769px) and (max-width: 1180px) { .student-layout .nav-left { gap: 30px; } .student-layout .nav-links { gap: 18px; } .student-layout .nav-actions-container { gap: 12px; } }

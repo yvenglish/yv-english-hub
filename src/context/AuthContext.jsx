@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { auth, db } from '../config/firebase';
 import { onAuthStateChanged, signInWithEmailAndPassword, signOut, sendPasswordResetEmail } from 'firebase/auth';
-import { doc, getDoc, setDoc, getDocs, collection, query, where, updateDoc, arrayUnion, getCountFromServer, runTransaction, onSnapshot } from 'firebase/firestore';
+import { doc, getDoc, setDoc, getDocs, collection, query, where, arrayUnion, getCountFromServer, runTransaction, onSnapshot } from 'firebase/firestore';
 import { buildLibrarySubmission, getLibrarySubmission } from '../data/libraryAnswers';
 import { dailyWordId, dailyWordAfterTap } from '../data/dailyVocabulary';
 import { BADGES } from '../data/badges';
@@ -10,6 +10,7 @@ import { scheduleReview, DIFFICULT_LAPSES, studyDay } from '../data/srs';
 import { claimXp, studyProgress, dailyAnswer } from '../data/studyProgress';
 import { welcomeBonus, levelFromXp } from '../data/xp';
 import { newJourney, getJourney, cityState } from '../data/journey';
+import AppLoading from '../components/AppLoading';
 
 const AuthContext = createContext();
 
@@ -20,6 +21,8 @@ export function AuthProvider({ children }) {
   const [currentUser, setCurrentUser] = useState(null);
   const [userData, setUserData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [startupError, setStartupError] = useState(false);
+  const [authAttempt, setAuthAttempt] = useState(0);
   const [unlockedBadges, setUnlockedBadges] = useState([]); // fila de badges recém-conquistadas para o toast
   const [xpEvents, setXpEvents] = useState([]); // fila de "+20 XP" / "Nível 5!" para o XpToast
   const [goalCelebration, setGoalCelebration] = useState(null); // { goal, next, streak } quando bate a meta de streak
@@ -44,13 +47,19 @@ export function AuthProvider({ children }) {
   }, [userData, activeCourse]);
 
   useEffect(() => {
+    let disposed = false;
+    let version = 0;
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      const attempt = ++version;
+      const isCurrent = () => !disposed && version === attempt && auth.currentUser?.uid === user?.uid;
       setLoading(true);
+      setStartupError(false);
       try {
         if (user) {
           // Fetch user data from Firestore
           const docRef = doc(db, 'users', user.uid);
           const docSnap = await getDoc(docRef);
+          if (!isCurrent()) return;
 
           if (docSnap.exists()) {
             const data = docSnap.data();
@@ -64,8 +73,14 @@ export function AuthProvider({ children }) {
             }
 
             // A limpeza do streak também lê o estado atual, sem sobrescrever estudo de outra aba.
-            const fresh = data.currentStreak > 0 && ![0,-1,-2].map(getStudyDayStr).includes(data.lastStreakDate) ? await runTransaction(db, async tx => {
+            setCurrentUser(user);
+            setUserData(data);
+            // The validated profile opens immediately. Maintenance writes may wait
+            // for connectivity and must never block startup or sign the user out.
+            if (data.currentStreak > 0 && ![0,-1,-2].map(getStudyDayStr).includes(data.lastStreakDate)) void runTransaction(db, async tx => {
+              if (!isCurrent()) return;
               const snap = await tx.get(docRef);
+              if (!isCurrent() || !snap.exists()) return;
               const profile = snap.data();
               if (profile.currentStreak > 0 && ![0,-1,-2].map(getStudyDayStr).includes(profile.lastStreakDate)) {
                 const updates = { currentStreak: 0, wordsStudiedToday: 0 };
@@ -73,12 +88,11 @@ export function AuthProvider({ children }) {
                 return { ...profile, ...updates };
               }
               return profile;
-            }) : data;
-            setCurrentUser(user);
-            setUserData(fresh);
+            }).catch(error => console.warn('Atualização do streak adiada:', error));
 
             // Update lastLogin tracking
-            await setDoc(docRef, { lastLogin: new Date().toISOString() }, { merge: true });
+            void setDoc(docRef, { lastLogin: new Date().toISOString() }, { merge: true })
+              .catch(error => console.warn('Registro de acesso adiado:', error));
           } else {
             await signOut(auth);
             setUserData(null);
@@ -90,17 +104,18 @@ export function AuthProvider({ children }) {
           setUserData(null);
         }
       } catch (error) {
+        if (!isCurrent()) return;
         console.error('Falha ao validar cadastro', error);
         setCurrentUser(null);
         setUserData(null);
-        await signOut(auth);
+        setStartupError(true);
       } finally {
-        setLoading(false);
+        if (isCurrent()) setLoading(false);
       }
     });
 
-    return unsubscribe;
-  }, []);
+    return () => { disposed = true; unsubscribe(); };
+  }, [authAttempt]);
 
   // Snapshot autoritativo mantém XP/progresso sincronizados entre abas e dispositivos.
   useEffect(() => {
@@ -504,7 +519,7 @@ export function AuthProvider({ children }) {
 
   return (
     <AuthContext.Provider value={value}>
-      {!loading && children}
+      {loading || startupError ? <AppLoading key={authAttempt} error={startupError} es={courseChoice === 'es'} onRetry={() => setAuthAttempt(n => n + 1)} /> : children}
     </AuthContext.Provider>
   );
 }

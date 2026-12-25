@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { scrollPageToTop } from '../services/pageScroll';
 import { useAuth } from '../context/AuthContext';
 import { db } from '../config/firebase';
 import { collection, query, where, getDocs } from 'firebase/firestore';
@@ -202,7 +203,7 @@ export default function Flashcards({ reviewOnly = false }) {
     if (!words.length) return alert(h.fcEmptyDeck);
     setPlay({ mode, deck: { ...deck, words: shuffle(words) }, game });
     setView('playing');
-    window.scrollTo(0, 0);
+    scrollPageToTop();
   };
 
   const handleDeckClick = (deck) => {
@@ -211,7 +212,7 @@ export default function Flashcards({ reviewOnly = false }) {
     if (deck.id === 'daily_review_deck') return startPlay('cards', deck, deck.words);
     setDeckId(deck.id);
     setView('deck');
-    window.scrollTo(0, 0);
+    scrollPageToTop();
   };
 
   const finishLock = useRef(false);

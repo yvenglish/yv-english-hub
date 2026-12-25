@@ -1,4 +1,4 @@
-import React, { Suspense, useState, useEffect } from 'react';
+import React, { Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from './context/AuthContext';
 import InstallPrompt from './components/InstallPrompt';
@@ -9,6 +9,7 @@ import XpToast from './components/xp/XpToast';
 import JourneyFlightWatcher from './components/journey/JourneyFlightWatcher';
 import { FEATURES } from './data/features';
 import StudentLayout from './components/layout/StudentLayout';
+import AppLoading from './components/AppLoading';
 
 const Login = React.lazy(() => import('./pages/Login'));
 const StudentHub = React.lazy(() => import('./pages/StudentHub'));
@@ -34,42 +35,7 @@ function PrivateRoute({ children, requireMaster }) {
 }
 
 function App() {
-  const [showSplash, setShowSplash] = useState(true);
-
-  useEffect(() => {
-    const timer = setTimeout(() => setShowSplash(false), 4000);
-    return () => clearTimeout(timer);
-  }, []);
-
-  const SplashContent = (
-    <div style={{ 
-      position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, 
-      background: '#15121b', display: 'flex', justifyContent: 'center', 
-      alignItems: 'center', zIndex: 9999 
-    }}>
-      <img 
-        src="/logocirculartransparente.png" 
-        alt="" 
-        style={{
-          width: 140, height: 140,
-          animation: 'pulse-transparent 2.5s infinite ease-in-out'
-        }} 
-      />
-      <style>
-        {`
-          @keyframes pulse-transparent {
-            0% { transform: scale(0.9); opacity: 0.7; }
-            50% { transform: scale(1.05); opacity: 1; filter: drop-shadow(0 0 15px rgba(200, 136, 58, 0.4)); }
-            100% { transform: scale(0.9); opacity: 0.7; }
-          }
-        `}
-      </style>
-    </div>
-  );
-
-  if (showSplash) {
-    return SplashContent;
-  }
+  const { activeCourse } = useAuth();
 
   return (
     <BrowserRouter>
@@ -79,7 +45,7 @@ function App() {
       <NotificationSync />
       <XpToast />
       <JourneyFlightWatcher />
-      <Suspense fallback={SplashContent}>
+      <Suspense fallback={<AppLoading es={activeCourse === 'es'} />}>
         <Routes>
           <Route path="/login" element={<Login />} />
           
