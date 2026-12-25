@@ -1,0 +1,27 @@
+.student-welcome .hero-inner { padding: 30px 20px 28px; }
+.student-welcome .hero-grid { align-items: center; gap: 24px; }
+.student-welcome .hero-body { min-width: 0; }
+.student-welcome .hero-body h1 { margin: 0; overflow-wrap: anywhere; }
+.student-welcome-sparkle { color: white; font-size: .68em; vertical-align: middle; }
+.home-today-checklist { min-width: 0; padding: 20px; border-radius: 24px; border: 1px solid rgba(255,255,255,.14); background: rgba(12,5,24,.28); backdrop-filter: blur(8px); }
+.home-today-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 15px; }
+.home-today-heading p { color: var(--amber-soft); text-transform: uppercase; letter-spacing: .2em; font-size: .7rem; font-weight: 700; margin: 0; }
+.home-today-heading > span { color: rgba(255,255,255,.6); font-size: .7rem; }
+.home-today-items { display: grid; gap: 9px; }
+.home-today-item { width: 100%; display: flex; align-items: center; gap: 12px; min-height: 66px; padding: 12px 14px; text-align: left; border: 1px solid rgba(255,255,255,.12); border-radius: 15px; color: white; background: rgba(255,255,255,.045); font: inherit; cursor: pointer; }
+.home-today-icon { display: grid; place-items: center; width: 22px; font-size: 1.2rem; line-height: 1; flex-shrink: 0; }
+.home-today-copy { display: grid; gap: 4px; flex: 1; min-width: 0; }
+.home-today-copy strong { font-size: .9rem; font-weight: 600; }
+.home-today-copy small { color: rgba(255,255,255,.65); font-size: .7rem; }
+.home-today-check { display: grid; place-items: center; width: 23px; height: 23px; flex-shrink: 0; border: 1.5px solid rgba(255,255,255,.35); border-radius: 7px; color: white; }
+.home-today-check.is-checked { background: #23775b; border-color: #56b794; }
+.home-today-item.is-done { border-color: rgba(86,183,148,.35); }
+.home-today-streak { display: flex; align-items: center; width: 100%; gap: 10px; padding: 17px 3px 0; border: 0; background: transparent; color: white; font: inherit; font-size: .85rem; cursor: pointer; }
+.home-today-streak > span { display: flex; align-items: center; gap: 10px; flex: 1; }
+.home-today-streak > span svg, .home-today-streak strong { color: var(--amber-soft); }
+.home-today-streak > svg { color: rgba(255,255,255,.5); }
+.home-today-item:focus-visible, .home-today-streak:focus-visible { outline: 2px solid var(--ui-accent, #8A7CFF); outline-offset: 3px; }
+.home-today-item:hover { border-color: var(--ui-accent, #8A7CFF); }
+#daily-panel, #review-vocabulary-panel { scroll-margin-top: 84px; }
+@media (min-width: 640px) { .student-welcome .hero-grid { grid-template-columns: minmax(0, 1fr) minmax(280px, .9fr); } .student-welcome .hero-inner { padding-top: 42px; padding-bottom: 40px; } }
+:root[data-course="es"] .home-today-checklist { background: rgba(33,14,22,.35); border-color: rgba(217,139,124,.24); }

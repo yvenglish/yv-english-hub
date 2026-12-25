@@ -1,0 +1,8 @@
+:root { --ui-accent: #8A7CFF; --ui-accent-text: #6150C2; --ui-accent-soft: color-mix(in srgb, #8A7CFF 12%, var(--paper)); }
+:root.dark { --ui-accent-text: #B6AEFF; }
+.student-layout .desktop-nav-link.active { color: var(--ui-accent-text); border-bottom-color: var(--ui-accent); }
+.student-layout .mobile-tab.is-active { color: var(--ui-accent-text); background: var(--ui-accent-soft); }
+.student-layout .mobile-tab.is-active svg { stroke: var(--ui-accent); }
+.student-layout .mobile-tab:focus-visible, .student-layout .mobile-menu-close:focus-visible { outline-color: var(--ui-accent); }
+.student-layout .mobile-tab:active { background: var(--ui-accent-soft); }
+.student-layout .lesson-secondary:hover { color: var(--ui-accent-text); }

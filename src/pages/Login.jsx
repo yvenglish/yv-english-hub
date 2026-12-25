@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
+import { taskReviewLoginDestination } from '../data/taskReviews';
 import { Eye, EyeOff } from 'lucide-react';
 import './Login.css';
 
@@ -13,6 +14,7 @@ export default function Login() {
   const [loading, setLoading] = useState(false);
   const { login, resetPassword } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -21,7 +23,7 @@ export default function Login() {
       setMessage('');
       setLoading(true);
       await login(email, password);
-      navigate('/');
+      navigate(taskReviewLoginDestination(location.state?.from), { replace: true });
     } catch (err) {
       setError('Falha ao fazer login. Verifique suas credenciais.');
       console.error(err);

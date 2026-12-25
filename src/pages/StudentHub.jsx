@@ -1,12 +1,17 @@
+import '../components/home/homeLayout.css';
+import '../components/home/studentWelcome.css';
+import Flashcards from './Flashcards';
+import NextLessonCard from '../components/schedule/NextLessonCard';
+import { newsSiteUrl } from '../services/newsService';
 import { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { useTheme } from '../context/ThemeContext';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { db } from '../config/firebase';
 import { collection, query, where, getDocs, doc, setDoc } from 'firebase/firestore';
-import { requestNotificationPermission } from '../services/notificationService';
 import WeekTask from '../components/production/WeekTask';
 import HomeFeed from '../components/home/HomeFeed';
+import HomeTodayChecklist from '../components/home/HomeTodayChecklist';
+import JourneyCard from '../components/home/JourneyCard';
 import { inCourse } from '../data/courses';
 import { studyDay } from '../data/srs';
 import { pickAdaptiveDaily } from '../data/adaptiveDaily';
@@ -15,13 +20,21 @@ import { UI_TEXTS } from '../data/uiTexts';
 import DailyWordPopover from '../components/daily/DailyWordPopover';
 import { findDailyWord, DAILY_TAPS_REQUIRED } from '../data/dailyVocabulary';
 
-export default function StudentHub() {
-  const { currentUser, userData, logout, recordDailyCompletion, registerDailyWordTap, activeCourse, activeCourseInfo, reviewBatchesToday, toggleExtraCompleted } = useAuth();
+export default function StudentHub({ section = 'home' }) {
+  const isReview = section === 'review';
+  const [submissions, setSubmissions] = useState({});
+  const [weeksError, setWeeksError] = useState(false);
+  const { currentUser, userData, recordDailyCompletion, registerDailyWordTap, activeCourse, activeCourseInfo, toggleExtraCompleted } = useAuth();
   const h = UI_TEXTS[activeCourse];
-  const { theme, toggleTheme } = useTheme();
   const navigate = useNavigate();
   const location = useLocation();
-  
+  useEffect(() => {
+    if (isReview && ['daily-panel', 'review-vocabulary-panel'].includes(location.state?.focus)) {
+      document.getElementById(location.state.focus)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, [isReview, location.state?.focus]);
+
+
   const [weeks, setWeeks] = useState([]);
   const [selectedWeek, setSelectedWeek] = useState(null);
 
@@ -39,19 +52,14 @@ export default function StudentHub() {
   const hasNextPending = dailyAssignment?.status === 'completed' && (currentDaily?.pendingTodayCount || 0) > 0;
   const dailyFetching = !currentDaily || currentDaily.loading;
   const dailyError = currentDaily?.error;
-  const [showDailyModal, setShowDailyModal] = useState(false);
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
   const [showGoalModal, setShowGoalModal] = useState(false);
   const [showCompleteModal, setShowCompleteModal] = useState(false);
   const [dailyLoading, setDailyLoading] = useState(false);
-  
+
   // Reading State
   const [activeTranslation, setActiveTranslation] = useState(null);
-  const [dueCount, setDueCount] = useState(null); // palavras da Daily Review (vem do feed; null = carregando)
   const [wordTapError, setWordTapError] = useState(null);
-  
-  // Notification State
-  const [showNotificationBanner, setShowNotificationBanner] = useState(false);
 
   // Video Modal State
   const [activeVideoUrl, setActiveVideoUrl] = useState(null);
@@ -70,17 +78,12 @@ export default function StudentHub() {
 
   // Guarda o curso já carregado: trocar de curso no seletor recarrega o conteúdo
   const initializedRef = useRef(null);
-  
+
   useEffect(() => {
     if (currentUser && userData && initializedRef.current !== activeCourse) {
-      const isFirstLoad = initializedRef.current === null;
       initializedRef.current = activeCourse;
       fetchWeeks();
       fetchExtraContents();
-      
-      if (isFirstLoad && 'Notification' in window && Notification.permission === 'default' && userData?.plan !== 'Foundation') {
-         setShowNotificationBanner(true);
-      }
     }
   }, [currentUser, userData, activeCourse]);
 
@@ -97,7 +100,6 @@ export default function StudentHub() {
   }, []);
 
   useEffect(() => {
-    setShowDailyModal(false);
     setShowCompleteModal(false);
     setShowGoalModal(false);
     setActiveTranslation(null);
@@ -105,23 +107,13 @@ export default function StudentHub() {
     setDailyLoading(false);
     if (currentUser && userData?.plan !== 'Foundation') fetchDailyAssignment();
     return () => { dailyRequestRef.current += 1; };
-  }, [dailyScope]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [dailyScope, isReview]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (userData?.completedExtraContents) {
       setLocalCompletedExtras(userData.completedExtraContents);
     }
   }, [userData]);
-
-  const handleEnableNotifications = async () => {
-    const success = await requestNotificationPermission(currentUser.uid);
-    if (success) {
-      setShowNotificationBanner(false);
-      alert('Notificações ativadas com sucesso!');
-    } else {
-      alert('Não foi possível ativar as notificações.');
-    }
-  };
 
   // Read location state for global search selection
   useEffect(() => {
@@ -136,11 +128,13 @@ export default function StudentHub() {
   const fetchWeeks = async () => {
     try {
       const q = query(collection(db, 'weeks'), where('studentId', '==', currentUser.uid));
-      const snap = await getDocs(q);
+      const [snap, submitted] = await Promise.all([getDocs(q), getDocs(query(collection(db, 'submissions'), where('studentId', '==', currentUser.uid)))]);
+      setSubmissions(Object.fromEntries(submitted.docs.map(d => [d.id, d.data()])));
+      setWeeksError(false);
       const fetchedWeeks = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(w => inCourse(w, activeCourse));
-      fetchedWeeks.sort((a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0));
+      fetchedWeeks.sort((a, b) => new Date(a.lessonDate || a.createdAt || 0) - new Date(b.lessonDate || b.createdAt || 0));
       setWeeks(fetchedWeeks);
-    } catch (err) { console.error(err); }
+    } catch (err) { setWeeksError(true); console.error(err); }
   };
 
   const fetchExtraContents = async () => {
@@ -180,7 +174,11 @@ export default function StudentHub() {
       // Confere o curso do texto, além do curso do agendamento. Não apaga histórico.
       const valid = assignments.filter(a => bankById.has(a.contentId));
       let { target, pendingTodayCount, needsAutopilot } = pickDailyAssignment(valid, today, { course: activeCourse, advance });
-      if (needsAutopilot) {
+      let dailyAvailable = false;
+      if (needsAutopilot && !isReview) {
+        dailyAvailable = !!pickAdaptiveDaily(bank, assignments, { course: activeCourse, profile: userData?.dailyProfile?.[activeCourse], today });
+      }
+      if (needsAutopilot && isReview) {
         const selection = pickAdaptiveDaily(bank, assignments, { course: activeCourse, profile: userData?.dailyProfile?.[activeCourse], today });
         const picked = selection?.item;
         if (picked) {
@@ -208,7 +206,7 @@ export default function StudentHub() {
       if (details && !details.questions?.length && details.question) {
         details.questions = [{ questionText: details.question, options: details.options, correctOption: details.correctOption }];
       }
-      setDailyResult({ scope, assignment: target, details, pendingTodayCount, loading: false, error: false });
+      setDailyResult({ scope, assignment: target, details, pendingTodayCount, available: dailyAvailable, loading: false, error: false });
       setActiveTranslation(null);
       setWordTapError(null);
     } catch (err) {
@@ -217,26 +215,13 @@ export default function StudentHub() {
     }
   };
 
-  const handleLogout = async () => {
-    await logout();
-    navigate('/login');
-  };
-
   const studentName = userData?.name || 'Aluno';
   // Conteúdos extras ainda não vistos (até 3). Os vistos saem da home na próxima visita e ficam no Histórico.
   const seenAtLoad = userData?.completedExtraContents || [];
   const unseenExtras = extraContents.filter(c => !seenAtLoad.includes(c.id)).slice(0, 3);
   const planName = userData?.plan || 'Foundation';
 
-  const handleDailyClick = () => {
-    if (planName === 'Foundation') setShowUpgradeModal(true);
-    else {
-      setShowDailyModal(true);
-      if (!dailyFetching && !dailyLoading) fetchDailyAssignment(dailyAssignment?.status === 'pending');
-    }
-  };
-
-  const handleFlashcardsClick = () => navigate('/flashcards');
+  const handleDailyClick = () => setShowUpgradeModal(true);
 
 
 
@@ -321,218 +306,17 @@ export default function StudentHub() {
   };
 
 
-  return (
-    <div className="site-shell unlocked">
-      <header className="hero" style={{ paddingTop: 40 }}>
-        <div className="hero-inner">
-          <div className="hero-grid">
-            <div className="hero-body">
-              <p className="eyebrow">{h.eyebrow}</p>
-              <h1>{activeCourseInfo.greeting},<br/><em>{studentName}</em> ✦</h1>
-              <p className="hero-sub">{h.heroSub}</p>
-              <div className="hero-actions">
-                <button onClick={() => document.getElementById('weeksSection').scrollIntoView({ behavior: 'smooth' })}>{h.seeWeeks}</button>
-                <button className="ghost" onClick={handleFlashcardsClick}>{h.studyFlashcards}</button>
-              </div>
-            </div>
-
-            <aside className="hero-panel">
-              <span>{h.todayKicker}</span>
-              {/* Checklist do dia: Daily e Daily Review ganham ✓ quando concluídos.
-                  A Daily Review conta como feita depois da primeira rodada de 7 (ou se não há nada para revisar). */}
-              <div style={{ display: 'grid', gap: 12, marginTop: 14 }}>
-                {[
-                  { icon: '📌', label: h.todayDaily, done: dailyAssignment?.status === 'completed' && !hasNextPending && !dailyFetching && !dailyError, locked: planName === 'Foundation', onClick: handleDailyClick },
-                  { icon: '🔥', label: h.todayReview, done: reviewBatchesToday > 0 || dueCount === 0, onClick: () => navigate('/flashcards') }
-                ].map(item => (
-                  <button key={item.label} type="button" onClick={item.onClick} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, background: item.done ? 'rgba(46,213,115,0.12)' : 'rgba(255,255,255,0.06)', border: `1px solid ${item.done ? 'rgba(46,213,115,0.4)' : 'rgba(255,255,255,0.1)'}`, borderRadius: 14, padding: '12px 14px', color: '#fff', cursor: 'pointer', textAlign: 'left' }}>
-                    <b style={{ fontWeight: 700, fontSize: '0.95rem' }}>{item.icon} {item.label}</b>
-                    <i aria-label={item.done ? 'feito' : 'pendente'} style={{ fontStyle: 'normal', width: 26, height: 26, flexShrink: 0, borderRadius: 7, display: 'grid', placeItems: 'center', fontSize: '0.95rem', fontWeight: 900, border: `2px solid ${item.done ? '#2ed573' : 'rgba(255,255,255,0.45)'}`, background: item.done ? '#2ed573' : 'transparent', color: '#fff' }}>
-                      {item.locked ? '🔒' : item.done ? '✓' : ''}
-                    </i>
-                  </button>
-                ))}
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, padding: '4px 14px 0', color: '#fff' }}>
-                  <b style={{ fontWeight: 700, fontSize: '0.95rem' }}>⚡ {h.todayStreak}</b>
-                  <b style={{ color: 'var(--amber-soft)', fontWeight: 800 }}>{h.todayStreakDays(userData?.currentStreak || 0)}</b>
-                </div>
-              </div>
-            </aside>
-          </div>
-        </div>
-      </header>
-
-      <main>
-        {showNotificationBanner && (
-          <div style={{ background: 'rgba(138, 124, 255, 0.15)', border: '1px solid var(--purple)', borderRadius: 16, padding: '16px 24px', marginBottom: 30, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 15 }}>
-            <div>
-              <h4 style={{ margin: '0 0 5px 0', color: '#fff', fontSize: '1rem' }}>{h.reminderTitle}</h4>
-              <p style={{ margin: 0, color: 'var(--muted)', fontSize: '0.85rem' }}>{h.reminderText}</p>
-            </div>
-            <button onClick={handleEnableNotifications} style={{ background: 'var(--purple)', color: '#fff', border: 'none', padding: '10px 20px', borderRadius: 99, fontWeight: 'bold', cursor: 'pointer' }}>
-              {h.enableAlerts}
-            </button>
-          </div>
-        )}
-
-        <section className="quick-grid" aria-label="Atalhos principais">
-          <button className="feature-card" onClick={handleDailyClick}>
-            <span className="feature-icon">📌</span>
-            <span className="feature-kicker">{h.dailyKicker}</span>
-            <strong>{h.dailyTitle}</strong>
-            <small>
-              {dailyFetching && planName !== 'Foundation' ? h.loading
-                : dailyError ? h.dailyLoadError
-                : hasNextPending ? h.dailyMore
-                : dailyAssignment ? (dailyAssignment.status === 'completed' ? h.dailyDone : h.dailyNew)
-                : planName === 'Foundation' ? h.dailyUpToDate : h.dailyUnavailable}
-            </small>
-          </button>
-
-          <button className="feature-card" onClick={handleFlashcardsClick}>
-            <span className="feature-icon">🃏</span>
-            <span className="feature-kicker">{h.reviewKicker}</span>
-            <strong>{h.reviewTitle}</strong>
-            <small>{h.reviewText}</small>
-          </button>
-          
-          <button className="feature-card" onClick={() => window.open('https://the-fluency-times.vercel.app/', '_blank')}>
-            <span className="feature-icon" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
-              <span>🗞️</span>
-              <span style={{ fontSize: '0.65rem', background: 'rgba(200, 136, 58, 0.15)', padding: '2px 8px', borderRadius: 99, color: 'var(--amber)', fontWeight: 800 }}>{h.newsBadge}</span>
-            </span>
-            <span className="feature-kicker">{h.newsKicker}</span>
-            <strong>{h.newsTitle}</strong>
-            <small>{h.newsText}</small>
-          </button>
-
-          <button className="feature-card" onClick={() => navigate('/library')}>
-            <span className="feature-icon" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
-              <span>🎧</span>
-              <span style={{ fontSize: '0.65rem', background: 'rgba(138, 124, 255, 0.15)', padding: '2px 8px', borderRadius: 99, color: 'var(--purple)', fontWeight: 800 }}>{h.libraryBadge}</span>
-            </span>
-            <span className="feature-kicker">{h.libraryKicker}</span>
-            <strong>{h.libraryTitle}</strong>
-            <small>{h.libraryText}</small>
-          </button>
-        </section>
-
-        <HomeFeed onDueCount={setDueCount} />
-
-        <section className="section-block" id="weeksSection">
-          <div className="section-heading" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 10, flexWrap: 'wrap' }}>
-            <div>
-              <p>{h.weeksKicker}</p>
-              <h2>{h.latestWeeksTitle}</h2>
-            </div>
-            {weeks.length > 2 && <button onClick={() => navigate('/history')} style={{ background: 'none', border: 'none', color: 'var(--amber)', fontWeight: 800, cursor: 'pointer', fontSize: '1rem' }}>{h.seeHistory}</button>}
-          </div>
-          <section className="weeks-grid">
-            {weeks.length === 0 ? (
-              <p style={{ color: 'var(--muted)' }}>{h.noWeeks}</p>
-            ) : (
-              // As 2 semanas mais recentes; o resto fica no Histórico
-              weeks.map((week, index) => ({ week, number: index + 1 })).slice(-2).reverse().map(({ week, number }) => (
-                <article key={week.id} className="week-card" onClick={() => setSelectedWeek(week)}>
-                  <div className="card-head">
-                    <p className="card-number">{h.weekLabel} {number}</p>
-                    <h2 className="card-title">{week.title}</h2>
-                    {week.task && <span style={{ display: 'inline-block', marginTop: 6, fontSize: '0.7rem', fontWeight: 800, color: 'var(--amber)', textTransform: 'uppercase' }}>{h.hasTask}</span>}
-                  </div>
-                  <div className="card-body">
-                    <p className="card-focus">{week.description}</p>
-                    <div className="card-cta">
-                      <span>{h.seeMaterial}</span>
-                      <span className="card-cta-arrow">→</span>
-                    </div>
-                  </div>
-                </article>
-              ))
-            )}
-          </section>
-        </section>
-
-        <section className="section-block" id="extraContentSection" style={{ marginTop: 40, borderTop: '1px solid var(--line)', paddingTop: 40 }}>
-          <div className="section-heading">
-            <p>{h.extraKicker}</p>
-            <h2 style={{ fontSize: '1.4rem' }}>{h.extraTitle}</h2>
-            <span>{h.extraText}</span>
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: 15 }}>
-            {unseenExtras.length === 0 ? (
-              <p style={{ color: 'var(--muted)', fontSize: '0.9rem' }}>{h.noExtra}</p>
-            ) : (
-              unseenExtras.map(content => (
-                <article key={content.id} style={{ background: 'var(--paper)', borderRadius: 16, border: '1px solid var(--line)', padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
-                  <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                      {content.image ? (
-                        <img src={content.image} alt={content.title} style={{ width: 48, height: 48, borderRadius: '50%', objectFit: 'cover', flexShrink: 0, border: '1px solid var(--line)' }} />
-                      ) : (
-                        <div style={{ width: 48, height: 48, borderRadius: '50%', background: 'var(--cream)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, color: 'var(--muted)', fontSize: '1.2rem', border: '1px solid var(--line)' }}>
-                          📄
-                        </div>
-                      )}
-                      <div>
-                        <h3 style={{ margin: '0 0 4px', fontSize: '1rem', color: 'var(--text)' }}>{content.title}</h3>
-                        <span style={{ fontSize: '0.7rem', color: 'var(--muted)', textTransform: 'uppercase', fontWeight: 'bold' }}>
-                          {content.level} • {content.type}
-                        </span>
-                      </div>
-                    </div>
-                    {localCompletedExtras.includes(content.id) ? (
-                      <button onClick={() => handleToggleExtraCompleted(content.id)} style={{ background: 'transparent', border: '1px solid #2D7158', padding: '4px 10px', borderRadius: 99, fontSize: '0.7rem', cursor: 'pointer', color: '#2D7158', whiteSpace: 'nowrap', display: 'flex', alignItems: 'center', gap: 4 }}>
-                        {h.seen}
-                      </button>
-                    ) : (
-                      <button onClick={() => handleToggleExtraCompleted(content.id)} style={{ background: 'transparent', border: '1px solid var(--line)', padding: '4px 10px', borderRadius: 99, fontSize: '0.7rem', cursor: 'pointer', color: 'var(--text)', whiteSpace: 'nowrap' }}>
-                        {h.markSeen}
-                      </button>
-                    )}
-                  </div>
-                  
-                  <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--muted)', lineHeight: 1.5 }}>{content.summary}</p>
-                  
-                  {content.links && content.links.length > 0 && (
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 4 }}>
-                      {content.links.map((link, idx) => (
-                        <a key={idx} href={link.url} target="_blank" rel="noopener noreferrer" style={{ padding: '6px 12px', background: 'var(--cream)', border: '1px solid var(--line)', borderRadius: 8, fontSize: '0.75rem', color: 'var(--text)', textDecoration: 'none', fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: 5 }}>
-                          ↗ {link.platform}
-                        </a>
-                      ))}
-                    </div>
-                  )}
-                </article>
-              ))
-            )}
-          </div>
-        </section>
-
-      </main>
-
-      {showUpgradeModal && (
-        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(20, 10, 20, 0.85)', backdropFilter: 'blur(12px)', zIndex: 2000, display: 'flex', justifyContent: 'center', alignItems: 'center', padding: 20 }}>
-          <div style={{ background: 'var(--paper)', width: '100%', maxWidth: 450, borderRadius: 28, overflow: 'hidden', position: 'relative', border: '1px solid var(--plum)', textAlign: 'center', padding: 40 }}>
-            <button onClick={() => setShowUpgradeModal(false)} style={{ position: 'absolute', top: 20, right: 20, background: 'var(--cream)', border: '1px solid var(--line)', color: 'var(--text)', width: 36, height: 36, borderRadius: '50%', cursor: 'pointer', display: 'grid', placeItems: 'center', fontWeight: 'bold' }}>✕</button>
-            <span style={{ fontSize: '3.5rem', display: 'block', margin: '0 auto 15px' }}>🔒</span>
-            <h2 style={{ fontFamily: '"Playfair Display", serif', fontSize: '2.2rem', color: 'var(--plum)', marginBottom: 15, lineHeight: 1.1 }}>{h.upgradeTitle}</h2>
-            <p style={{ color: 'var(--text)', fontSize: '1rem', lineHeight: 1.6, marginBottom: 30 }}>
-              {h.upgradeBefore} <strong>Fluency</strong> {h.upgradeAfter}
-            </p>
-            <button onClick={() => setShowUpgradeModal(false)} style={{ padding: '14px 28px', background: 'var(--plum)', color: '#fff', border: 'none', borderRadius: 999, fontWeight: 800, fontSize: '1rem', width: '100%', cursor: 'pointer' }}>{h.understood}</button>
-          </div>
-        </div>
-      )}
-
-      {showDailyModal && (
-        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(20, 10, 20, 0.6)', backdropFilter: 'blur(8px)', zIndex: 1000, display: 'flex', justifyContent: 'center', alignItems: 'center', padding: 20, animation: 'fadeIn 0.3s ease-out' }}>
-          <div style={{ background: 'var(--paper)', width: '100%', maxWidth: 800, borderRadius: 32, overflow: 'hidden', position: 'relative', border: '1px solid var(--line)', maxHeight: '100%', display: 'flex', flexDirection: 'column', boxShadow: '0 20px 60px rgba(0,0,0,0.3)' }}>
+  const hasPendingTask = week => week.task && !['submitted', 'reviewed', 'corrected'].includes(submissions[week.id]?.status);
+  const olderTasks = weeks.slice(0, -3).filter(hasPendingTask);
+  const dailyPanel = (
+        <section id="daily-panel" className="review-daily-panel">
+          <div style={{ background: 'var(--paper)', width: '100%', maxWidth: '100%', borderRadius: 32, overflow: 'hidden', position: 'relative', border: '1px solid var(--line)', maxHeight: '100%', display: 'flex', flexDirection: 'column', boxShadow: 'none' }}>
             <div style={{ padding: '30px 30px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid var(--line)', flexShrink: 0 }}>
               <div>
                 <span style={{ fontSize: '0.7rem', background: 'rgba(200, 136, 58, 0.15)', padding: '2px 8px', borderRadius: 99, color: 'var(--amber)', fontWeight: 'bold', textTransform: 'uppercase' }}>{h.dailyModalKicker}</span>
                 <h2 style={{ fontFamily: '"Playfair Display", serif', fontSize: '1.8rem', color: 'var(--plum)', margin: '10px 0 0' }}>{h.dailyModalTitle}</h2>
               </div>
-              <button onClick={() => { setShowDailyModal(false); setActiveTranslation(null); }} style={{ background: 'var(--cream)', border: '1px solid var(--line)', color: 'var(--text)', width: 36, height: 36, borderRadius: '50%', cursor: 'pointer', display: 'grid', placeItems: 'center', fontWeight: 'bold' }}>✕</button>
+
             </div>
 
             <div data-daily-scroll style={{ padding: '30px', overflowY: 'auto', flex: 1, background: 'var(--paper)', WebkitOverflowScrolling: 'touch' }}>
@@ -552,8 +336,8 @@ export default function StudentHub() {
                 <>
                   <div style={{ marginBottom: 30 }}>
                     <h3 style={{ fontSize: '1.6rem', color: 'var(--text)', margin: '0 0 15px' }}>{dailyContentDetails.title}</h3>
-                    
-                    <div className="reading-content" style={{ 
+
+                    <div className="reading-content" style={{
                         borderLeft: '2px solid var(--amber)',
                         padding: '2px 0 2px 28px',
                         fontFamily: 'Georgia, "Times New Roman", serif',
@@ -576,7 +360,7 @@ export default function StudentHub() {
                       const currentAnswers = dailyAssignment.studentAnswers || {};
                       const isSelectedOpt = (opt) => currentAnswers[index] === opt;
                       const isCorrectOpt = (opt) => q.correctOption === opt;
-                      
+
                       return (
                         <div key={index} style={{ background: 'var(--paper)', border: '1px solid var(--plum-mid)', padding: 25, borderRadius: 20 }}>
                           <h4 style={{ margin: '0 0 20px', fontSize: '1.1rem', color: 'var(--plum)' }}>{index + 1}. {q.questionText}</h4>
@@ -603,13 +387,13 @@ export default function StudentHub() {
                               }
 
                               return (
-                                <button 
+                                <button
                                   key={opt}
                                   disabled={isDone || dailyLoading || dailyFetching}
                                   onClick={() => handleAnswerDaily(index, opt)}
-                                  style={{ 
-                                    display: 'flex', alignItems: 'center', gap: 15, padding: '16px 20px', 
-                                    background: bgColor, border: `1px solid ${borderColor}`, borderRadius: 12, 
+                                  style={{
+                                    display: 'flex', alignItems: 'center', gap: 15, padding: '16px 20px',
+                                    background: bgColor, border: `1px solid ${borderColor}`, borderRadius: 12,
                                     cursor: isDone ? 'default' : 'pointer', textAlign: 'left',
                                     color: textColor, transition: '0.2s', width: '100%',
                                     opacity: isDone && !isSelectedOpt(opt) && !isCorrectOpt(opt) ? 0.5 : 1
@@ -642,7 +426,7 @@ export default function StudentHub() {
                       )}
                     </div>
                   )}
-                  
+
                   {dailyAssignment.status === 'pending' && Object.keys(dailyAssignment.studentAnswers || {}).length > 0 && Object.keys(dailyAssignment.studentAnswers || {}).length < (dailyContentDetails.questions?.length || 1) && (
                     <div style={{ marginTop: 25, textAlign: 'center', padding: 15, color: 'var(--muted)' }}>
                       {h.remaining((dailyContentDetails.questions?.length || 1) - Object.keys(dailyAssignment.studentAnswers || {}).length)}
@@ -652,11 +436,147 @@ export default function StudentHub() {
               )}
             </div>
           </div>
+        </section>);
+
+  return (
+    <div className="site-shell unlocked">
+      {isReview ? <div className="review-heading"><p className="eyebrow">{activeCourse === 'es' ? 'Tu práctica de hoy' : 'Sua prática de hoje'}</p><h1>{activeCourse === 'es' ? 'Repaso' : 'Review'}</h1></div> : (
+        <header className="hero student-welcome">
+          <div className="hero-inner"><div className="hero-grid">
+            <div className="hero-body"><p className="eyebrow">{h.eyebrow}</p><h1>{activeCourseInfo.greeting},<br/><em>{studentName}{activeCourse === 'es' ? '!' : ''}</em> <span className="student-welcome-sparkle" aria-hidden="true">✦</span></h1></div>
+            <HomeTodayChecklist day={dailyDay} dailyAvailable={currentDaily?.available} dailyAssignment={dailyAssignment} dailyFetching={dailyFetching} dailyError={dailyError} hasNextPending={hasNextPending} />
+          </div></div>
+        </header>
+      )}
+
+      <main className={isReview ? undefined : 'home-content'}>
+        {!isReview && <><NextLessonCard weeks={weeks} /><JourneyCard /></>}
+        {isReview && <>
+          <section id="review-vocabulary-panel"><Flashcards reviewOnly /></section>
+          {planName === 'Foundation' ? <button className="feature-card" onClick={handleDailyClick}><strong>{h.dailyTitle}</strong><small>{activeCourse === 'es' ? 'El Daily está disponible en los planes Fluency y Performance.' : 'O Daily está disponível nos planos Fluency e Performance.'}</small></button> : dailyPanel}
+        </>}
+
+
+
+        {!isReview && <>
+          <HomeFeed />
+          <section className="home-news-shortcut"><a className="feature-card" href={newsSiteUrl(activeCourse)} target="_blank" rel="noopener noreferrer"><span className="feature-icon">🗞️</span><span className="feature-kicker">{h.newsKicker}</span><strong>{h.newsTitle}</strong><small>{h.newsText}</small></a></section>
+        </>}
+
+        {isReview && <>
+        <section className="section-block" id="weeksSection">
+          <div className="section-heading" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 10, flexWrap: 'wrap' }}>
+            <div>
+              <p>{h.weeksKicker}</p>
+              <h2>{h.latestWeeksTitle}</h2>
+            </div>
+            {weeks.length > 3 && <button onClick={() => navigate('/history')} style={{ background: 'none', border: 'none', color: 'var(--amber)', fontWeight: 800, cursor: 'pointer', fontSize: '1rem' }}>{h.seeHistory}</button>}
+          </div>
+          <section className="weeks-grid">
+            {weeksError ? <p role="alert">{activeCourse === 'es' ? 'No se pudieron cargar las clases.' : 'Não foi possível carregar as aulas.'}<button onClick={fetchWeeks}>{h.dailyRetry}</button></p> : weeks.length === 0 ? (
+              <p style={{ color: 'var(--muted)' }}>{h.noWeeks}</p>
+            ) : (
+              // As 2 semanas mais recentes; o resto fica no Histórico
+              weeks.map((week, index) => ({ week, number: index + 1 })).slice(-3).reverse().map(({ week, number }) => (
+                <article key={week.id} className="week-card" onClick={() => setSelectedWeek(week)}>
+                  <div className="card-head">
+                    <p className="card-number">{h.weekLabel} {number}</p>
+                    <h2 className="card-title">{week.title}</h2>
+                    {hasPendingTask(week) && <span style={{ display: 'inline-block', marginTop: 6, fontSize: '0.7rem', fontWeight: 800, color: 'var(--amber)', textTransform: 'uppercase' }}>{activeCourse === 'es' ? 'Tarea pendiente' : 'Tarefa pendente'}</span>}
+                  </div>
+                  <div className="card-body">
+                    <p className="card-focus">{week.description}</p>
+                    <div className="card-cta">
+                      <span>{h.seeMaterial}</span>
+                      <span className="card-cta-arrow">→</span>
+                    </div>
+                  </div>
+                </article>
+              ))
+            )}
+          </section>
+        </section>
+
+        {olderTasks.length > 0 && <section className="section-block"><h2>{activeCourse === 'es' ? 'Otras tareas pendientes' : 'Outras tarefas pendentes'}</h2>{olderTasks.map(week => <button className="pending-week" key={week.id} onClick={() => setSelectedWeek(week)}>{week.title} →</button>)}</section>}
+        <button className="pending-week" onClick={() => navigate('/history')}>{h.seeHistory}</button>
+        </>}
+
+        {!isReview && <>
+        <section className="section-block" id="extraContentSection">
+          <div className="section-heading">
+            <p>{h.extraKicker}</p>
+            <h2 style={{ fontSize: '1.4rem' }}>{h.extraTitle}</h2>
+            <span>{h.extraText}</span>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 320px), 1fr))', gap: 15 }}>
+            {unseenExtras.length === 0 ? (
+              <p style={{ color: 'var(--muted)', fontSize: '0.9rem' }}>{h.noExtra}</p>
+            ) : (
+              unseenExtras.map(content => (
+                <article key={content.id} style={{ background: 'var(--paper)', borderRadius: 16, border: '1px solid var(--line)', padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
+                  <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                      {content.image ? (
+                        <img src={content.image} alt={content.title} style={{ width: 48, height: 48, borderRadius: '50%', objectFit: 'cover', flexShrink: 0, border: '1px solid var(--line)' }} />
+                      ) : (
+                        <div style={{ width: 48, height: 48, borderRadius: '50%', background: 'var(--cream)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, color: 'var(--muted)', fontSize: '1.2rem', border: '1px solid var(--line)' }}>
+                          📄
+                        </div>
+                      )}
+                      <div>
+                        <h3 style={{ margin: '0 0 4px', fontSize: '1rem', color: 'var(--text)' }}>{content.title}</h3>
+                        <span style={{ fontSize: '0.7rem', color: 'var(--muted)', textTransform: 'uppercase', fontWeight: 'bold' }}>
+                          {content.level} • {content.type}
+                        </span>
+                      </div>
+                    </div>
+                    {localCompletedExtras.includes(content.id) ? (
+                      <button onClick={() => handleToggleExtraCompleted(content.id)} style={{ background: 'transparent', border: '1px solid #2D7158', padding: '4px 10px', borderRadius: 99, fontSize: '0.7rem', cursor: 'pointer', color: '#2D7158', whiteSpace: 'nowrap', display: 'flex', alignItems: 'center', gap: 4 }}>
+                        {h.seen}
+                      </button>
+                    ) : (
+                      <button onClick={() => handleToggleExtraCompleted(content.id)} style={{ background: 'transparent', border: '1px solid var(--line)', padding: '4px 10px', borderRadius: 99, fontSize: '0.7rem', cursor: 'pointer', color: 'var(--text)', whiteSpace: 'nowrap' }}>
+                        {h.markSeen}
+                      </button>
+                    )}
+                  </div>
+
+                  <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--muted)', lineHeight: 1.5 }}>{content.summary}</p>
+
+                  {content.links && content.links.length > 0 && (
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 4 }}>
+                      {content.links.map((link, idx) => (
+                        <a key={idx} href={link.url} target="_blank" rel="noopener noreferrer" style={{ padding: '6px 12px', background: 'var(--cream)', border: '1px solid var(--line)', borderRadius: 8, fontSize: '0.75rem', color: 'var(--text)', textDecoration: 'none', fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: 5 }}>
+                          ↗ {link.platform}
+                        </a>
+                      ))}
+                    </div>
+                  )}
+                </article>
+              ))
+            )}
+          </div>
+        </section>
+
+        </>}
+      </main>
+
+      {showUpgradeModal && (
+        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(20, 10, 20, 0.85)', backdropFilter: 'blur(12px)', zIndex: 2000, display: 'flex', justifyContent: 'center', alignItems: 'center', padding: 20 }}>
+          <div style={{ background: 'var(--paper)', width: '100%', maxWidth: 450, borderRadius: 28, overflow: 'hidden', position: 'relative', border: '1px solid var(--plum)', textAlign: 'center', padding: 40 }}>
+            <button onClick={() => setShowUpgradeModal(false)} style={{ position: 'absolute', top: 20, right: 20, background: 'var(--cream)', border: '1px solid var(--line)', color: 'var(--text)', width: 36, height: 36, borderRadius: '50%', cursor: 'pointer', display: 'grid', placeItems: 'center', fontWeight: 'bold' }}>✕</button>
+            <span style={{ fontSize: '3.5rem', display: 'block', margin: '0 auto 15px' }}>🔒</span>
+            <h2 style={{ fontFamily: '"Playfair Display", serif', fontSize: '2.2rem', color: 'var(--plum)', marginBottom: 15, lineHeight: 1.1 }}>{h.upgradeTitle}</h2>
+            <p style={{ color: 'var(--text)', fontSize: '1rem', lineHeight: 1.6, marginBottom: 30 }}>
+              {h.upgradeBefore} <strong>Fluency</strong> {h.upgradeAfter}
+            </p>
+            <button onClick={() => setShowUpgradeModal(false)} style={{ padding: '14px 28px', background: 'var(--plum)', color: '#fff', border: 'none', borderRadius: 999, fontWeight: 800, fontSize: '1rem', width: '100%', cursor: 'pointer' }}>{h.understood}</button>
+          </div>
         </div>
       )}
 
       {selectedWeek && (
-        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(20, 10, 20, 0.6)', backdropFilter: 'blur(8px)', zIndex: 1000, display: 'flex', justifyContent: 'center', alignItems: 'center', padding: 20, animation: 'fadeIn 0.3s ease-out' }}>
+        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(20, 10, 20, 0.6)', backdropFilter: 'blur(8px)', zIndex: 2000, display: 'flex', justifyContent: 'center', alignItems: 'center', padding: 20, animation: 'fadeIn 0.3s ease-out' }}>
           <div style={{ background: 'var(--paper)', width: '100%', maxWidth: 650, borderRadius: 32, overflow: 'hidden', position: 'relative', border: '1px solid var(--line)', maxHeight: '100%', display: 'flex', flexDirection: 'column', boxShadow: '0 20px 60px rgba(0,0,0,0.3)' }}>
             <div style={{ background: 'radial-gradient(ellipse at 100% 0%,rgba(200,136,58,.15),transparent 50%),linear-gradient(140deg,var(--plum),var(--plum-mid))', padding: '40px 30px', position: 'relative', flexShrink: 0 }}>
               <button onClick={() => {
@@ -667,6 +587,7 @@ export default function StudentHub() {
               <p style={{ color: 'rgba(255,255,255,0.85)', margin: 0, fontSize: '1rem', maxWidth: '90%', lineHeight: 1.5 }}>{selectedWeek.description}</p>
             </div>
             <div style={{ padding: '30px', overflowY: 'auto', flex: 1, background: 'var(--paper)', WebkitOverflowScrolling: 'touch' }}>
+              {selectedWeek.vocabularyNotes && <div style={{ whiteSpace: 'pre-wrap', marginBottom: 24 }}><h3>{activeCourse === 'es' ? 'Vocabulario y estructuras' : 'Vocabulário e estruturas'}</h3>{selectedWeek.vocabularyNotes}</div>}
               {(!selectedWeek.links || selectedWeek.links.length === 0) ? (
                 <>
                   <h3 style={{ fontSize: '0.9rem', textTransform: 'uppercase', color: 'var(--muted)', marginBottom: 20, fontWeight: 800 }}>{h.classMaterials}</h3>
@@ -739,10 +660,10 @@ export default function StudentHub() {
             <button onClick={() => setActiveVideoUrl(null)} style={{ background: 'rgba(255,255,255,0.15)', border: '1px solid rgba(255,255,255,0.3)', color: '#fff', width: 44, height: 44, borderRadius: '50%', cursor: 'pointer', display: 'grid', placeItems: 'center', fontWeight: 'bold', flexShrink: 0 }}>✕</button>
           </div>
           <div style={{ background: '#000', width: '100%', maxWidth: 900, margin: '0 auto', borderRadius: 16, overflow: 'hidden', position: 'relative', boxShadow: '0 20px 40px rgba(0,0,0,0.5)', height: '70vh', minHeight: 300 }}>
-            <iframe 
-              src={activeVideoUrl} 
-              style={{ width: '100%', height: '100%', border: 'none' }} 
-              allow="autoplay; fullscreen" 
+            <iframe
+              src={activeVideoUrl}
+              style={{ width: '100%', height: '100%', border: 'none' }}
+              allow="autoplay; fullscreen"
               title="Gravação da Aula"
             ></iframe>
           </div>
@@ -756,7 +677,7 @@ export default function StudentHub() {
               {streakGoalAchieved ? h.goalDone : h.goalReached}
             </h2>
             <p style={{ color: 'var(--text)', fontSize: '1.1rem', lineHeight: 1.6, marginBottom: 10 }}>
-              {streakGoalAchieved 
+              {streakGoalAchieved
                 ? h.goalDoneText(userData?.streakGoal || 3)
                 : h.goalReachedText}
             </p>

@@ -1,0 +1,5 @@
+.home-content { --home-block-gap: 24px; width: 100%; display: flex; flex-direction: column; gap: var(--home-block-gap); padding-top: var(--home-block-gap); }
+.home-content > .section-block, .home-content > .next-lesson { margin-block: 0; }
+.home-content > .home-news-shortcut { padding-top: 0; margin-top: 16px; }
+.home-content > #extraContentSection { border-top: 1px solid var(--line); padding-top: var(--home-block-gap); }
+@media (min-width: 769px) { .home-content { --home-block-gap: 32px; } }

@@ -33,7 +33,9 @@ const deckGame = (mode, deck, words) => mode === 'listen'
 
 // Página "Games": Daily Review no topo, depois os decks. Clicar num deck abre a página do deck
 // (prévia, modos de estudo, jogos, progresso e termos). Jogos sem deck ficam em "Mais jogos".
-export default function Flashcards() {
+export default function Flashcards({ reviewOnly = false }) {
+  const Content = reviewOnly ? 'div' : 'main';
+  const [loadError, setLoadError] = useState(false);
   const navigate = useNavigate();
   const { currentUser, userData, recordStudy, getDueFlashcards, getDifficultFlashcards, reviewBatchesToday, saveGameScore, getGameScores, toggleFavoriteWord, activeCourse } = useAuth();
   const h = UI_TEXTS[activeCourse];
@@ -87,6 +89,7 @@ export default function Flashcards() {
 
   const loadData = async () => {
     if (scopeRef.current !== cacheKey) return;
+    setLoadError(false);
     const request = ++requestRef.current;
     const isCurrent = () => scopeRef.current === cacheKey && requestRef.current === request;
     // Com cache, mostra na hora e atualiza por trás; sem cache, mostra "carregando"
@@ -186,6 +189,7 @@ export default function Flashcards() {
       if (isCurrent()) applyData(data);
     } catch (err) {
       console.error(err);
+      if (isCurrent()) setLoadError(true);
     }
     if (isCurrent()) { loadedOnce.current = true; setLoading(false); }
   };
@@ -303,13 +307,12 @@ export default function Flashcards() {
     </div>
   );
 
-  const regularDecks = studentDecks.filter(d => !d.isSpecial);
+  const regularDecks = studentDecks.filter(d => d.id !== 'daily_review_deck');
   const reviewDeck = studentDecks.find(d => d.id === 'daily_review_deck');
-  const hardDeck = studentDecks.find(d => d.id === 'difficult_words_deck');
 
   return (
-    <div className="site-shell unlocked" style={{ background: 'var(--bg)', minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
-      <main style={{ flex: 1, padding: 20, maxWidth: 1040, margin: '0 auto', width: '100%' }}>
+    <div className={reviewOnly ? "review-vocabulary" : "site-shell unlocked"} style={{ background: 'var(--bg)', minHeight: reviewOnly ? undefined : '100vh', display: 'flex', flexDirection: 'column' }}>
+      <Content style={{ flex: 1, padding: reviewOnly ? 0 : 20, maxWidth: 1040, margin: '0 auto', width: '100%' }}>
         {showGoalModal && modal('#FF5A1E', '🔥', h.goalReached, '#FF5A1E', <>
           <p style={{ color: 'var(--text)', fontSize: '1.1rem', lineHeight: 1.6, marginBottom: 10 }}>{h.fcGoalText}</p>
           <p style={{ color: 'var(--muted)', marginBottom: 30 }}>{h.streakBefore} <strong>{userData?.currentStreak || 0} {h.days}</strong>{h.streakAfter}</p>
@@ -332,7 +335,7 @@ export default function Flashcards() {
           {modalButtons(() => setCompleteModal(null))}
         </>)}
 
-        {loading || dataScope !== cacheKey ? (
+        {loadError ? <p role="alert">{activeCourse === 'es' ? 'No se pudo cargar el vocabulario.' : 'Não foi possível carregar o vocabulário.'}<button onClick={loadData}>{h.dailyRetry}</button></p> : loading || dataScope !== cacheKey ? (
           <div style={{ textAlign: 'center', padding: 50, color: 'var(--muted)' }}>{h.fcLoading}</div>
         ) : view === 'playing' && play ? (
           renderPlaying()
@@ -353,7 +356,7 @@ export default function Flashcards() {
             <style>{'.deck-card:hover { transform: translateY(-4px); border-color: var(--amber) !important; } .review-hero { transition: 0.25s; } .review-hero:hover { transform: translateY(-3px); }'}</style>
             {!gamePlaying && (
               <>
-                <section style={{ display: 'grid', gridTemplateColumns: hardDeck ? 'repeat(auto-fit, minmax(300px, 1fr))' : '1fr', gap: 20 }}>
+                {reviewOnly && <section style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 20 }}>
                   {reviewDeck ? (
                     <button onClick={() => handleDeckClick(reviewDeck)} className="review-hero" style={{ textAlign: 'left', cursor: 'pointer', border: 'none', borderRadius: 28, padding: '32px 32px 28px', color: '#fff', background: 'radial-gradient(circle at 90% 10%, rgba(240,154,74,0.45), transparent 45%), linear-gradient(135deg, var(--plum), var(--plum-mid))', boxShadow: '0 18px 40px rgba(0,0,0,0.25)', display: 'flex', flexDirection: 'column', gap: 10 }}>
                       <span style={{ fontSize: '0.75rem', fontWeight: 800, letterSpacing: '0.18em', textTransform: 'uppercase', color: 'var(--amber-soft)' }}>🔥 {h.fcReviewKicker}</span>
@@ -373,17 +376,9 @@ export default function Flashcards() {
                       </div>
                     </div>
                   )}
-                  {hardDeck && (
-                    <button onClick={() => handleDeckClick(hardDeck)} style={{ textAlign: 'left', cursor: 'pointer', borderRadius: 28, padding: '28px 28px 24px', background: 'var(--paper)', border: '1px solid var(--line)', borderLeft: '6px solid #ff6b6b', display: 'flex', flexDirection: 'column', gap: 8 }}>
-                      <span style={{ fontSize: '1.8rem' }}>🧠</span>
-                      <strong style={{ fontSize: '1.4rem', color: 'var(--text)' }}>{hardDeck.title}</strong>
-                      <span style={{ color: 'var(--muted)', fontSize: '0.9rem' }}>{hardDeck.description}</span>
-                      <span style={{ marginTop: 'auto', alignSelf: 'flex-start', background: 'var(--cream)', padding: '4px 12px', borderRadius: 99, fontSize: '0.8rem', fontWeight: 'bold', color: 'var(--plum)' }}>{h.cardsCount(hardDeck.words.length)}</span>
-                    </button>
-                  )}
-                </section>
+                </section>}
 
-                <section style={{ marginTop: 50 }}>
+                {!reviewOnly && <section style={{ marginTop: 24 }}>
                   <h2 style={{ fontFamily: '"Playfair Display", serif', fontSize: '2.5rem', color: 'var(--text)', margin: '0 0 8px' }}>{h.fcMyDecks}</h2>
                   <p style={{ color: 'var(--muted)', margin: '0 0 20px' }}>{h.decksSubtitle}</p>
                   {regularDecks.length === 0 ? (
@@ -417,14 +412,14 @@ export default function Flashcards() {
                       })}
                     </div>
                   )}
-                </section>
+                </section>}
               </>
             )}
 
-            <GamesSection onPlayingChange={setGamePlaying} excludeIds={linkedGameIds} />
+            {!reviewOnly && <GamesSection onPlayingChange={setGamePlaying} excludeIds={linkedGameIds} />}
           </div>
         )}
-      </main>
+      </Content>
     </div>
   );
 }

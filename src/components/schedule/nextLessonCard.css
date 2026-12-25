@@ -1,0 +1,27 @@
+.next-lesson.next-lesson-card { padding: clamp(22px, 4vw, 32px); border-radius: 24px; background: linear-gradient(145deg, color-mix(in srgb, var(--plum-light) 22%, var(--paper)), var(--paper) 65%); }
+.next-lesson-card .next-lesson-head { margin-bottom: 24px; }
+.next-lesson-card .next-lesson-head p { display: flex; align-items: center; gap: 8px; margin: 0; font-size: .65rem; font-weight: 700; letter-spacing: .12em; color: var(--muted); }
+.next-lesson-card .next-lesson-head p svg { color: var(--ui-accent-text); flex-shrink: 0; }
+.next-lesson-card .next-lesson-label { flex-shrink: 0; padding: 5px 10px; border: 1px solid color-mix(in srgb, var(--amber) 24%, transparent); color: var(--amber); background: color-mix(in srgb, var(--amber) 8%, transparent); font-size: .68rem; font-weight: 600; }
+.lesson-overview { display: grid; grid-template-columns: 78px minmax(0, 1fr); align-items: center; gap: 20px; }
+.next-lesson-card .lesson-calendar { width: 78px; margin: 0; border-radius: 14px; background: var(--paper); box-shadow: 0 4px 12px rgba(0,0,0,.035); }
+.next-lesson-card .lesson-calendar b { padding: 6px 4px; font-size: .65rem; letter-spacing: .1em; font-weight: 700; color: var(--amber); background: color-mix(in srgb, var(--amber) 8%, var(--paper)); border-bottom: 1px solid var(--line); }
+.next-lesson-card .lesson-calendar strong { padding-top: 5px; font-family: 'Playfair Display', Georgia, serif; font-size: 2.3rem; font-weight: 500; line-height: 1.15; }
+.next-lesson-card .lesson-calendar span { padding: 3px 0 9px; font-size: .68rem; }
+.lesson-topic { min-width: 0; }
+.lesson-topic p { margin: 0 0 7px; color: var(--muted); font-size: .7rem; line-height: 1.4; }
+.lesson-topic h2 { margin: 0 0 8px; font-family: 'Playfair Display', Georgia, serif; font-size: clamp(1.4rem, 5vw, 1.85rem); font-weight: 500; line-height: 1.15; letter-spacing: -.025em; overflow-wrap: anywhere; }
+.lesson-topic > span { color: var(--muted); font-size: .72rem; }
+.lesson-details { display: flex; gap: 32px; flex-wrap: wrap; margin: 24px 0 0; padding: 20px 0; border-top: 1px solid var(--line); }
+.lesson-details > div { min-width: 0; }
+.lesson-details svg { color: var(--ui-accent-text); flex-shrink: 0; }
+.lesson-details dt { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: .65rem; margin-bottom: 5px; }
+.lesson-details dd { margin: 0 0 0 23px; font-size: 1.4rem; line-height: 1.2; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -.025em; }
+.lesson-details dd small { color: var(--muted); font-size: .8rem; font-weight: 400; letter-spacing: 0; }
+.lesson-zone { display: flex; align-items: center; gap: 7px; margin: -3px 0 18px; color: var(--muted); font-size: .68rem; }
+.next-lesson-card .lesson-join { display: flex; justify-content: center; align-items: center; gap: 10px; min-height: 50px; padding: 13px 16px; font-size: .88rem; font-weight: 600; background: linear-gradient(115deg, var(--plum), var(--plum-mid)); box-shadow: 0 3px 10px color-mix(in srgb, var(--plum) 12%, transparent); }
+.lesson-footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 20px; margin-top: 16px; }
+.next-lesson-card .lesson-secondary { display: inline-flex; align-items: center; gap: 5px; margin: 0; font-size: .72rem; font-weight: 500; color: var(--muted); }
+.next-lesson-card a:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 4px; }
+.next-lesson-card .lesson-secondary:hover { color: var(--text); }
+@media (max-width: 359px) { .lesson-overview { gap: 14px; } .lesson-details { gap: 20px; } }

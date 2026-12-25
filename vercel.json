@@ -15,6 +15,18 @@
       "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
     }
   ],
+  "functions": {
+    "api/lesson-reminder.js": {
+      "experimentalTriggers": [{ "type": "schedule/v1beta" }],
+      "maxDuration": 60
+    }
+  },
+  "schedules": {
+    "lesson-reminder": {
+      "schedule": "*/15 * * * *",
+      "function": "api/lesson-reminder"
+    }
+  },
   "crons": [
     {
       "path": "/api/streak-reminder",

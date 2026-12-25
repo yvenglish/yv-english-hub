@@ -20,7 +20,7 @@ export default function BadgeToast() {
   return (
     <div
       onClick={dismissUnlockedBadge}
-      style={{ position: 'fixed', bottom: 30, left: '50%', transform: 'translateX(-50%)', zIndex: 3000, display: 'flex', alignItems: 'center', gap: 14, padding: '14px 24px 14px 16px', background: 'rgba(20,10,30,0.95)', border: '1px solid var(--amber)', borderRadius: 999, boxShadow: '0 12px 32px rgba(0,0,0,0.35)', cursor: 'pointer', maxWidth: 'calc(100vw - 32px)' }}
+      style={{ position: 'fixed', bottom: 'calc(30px + var(--mobile-nav-offset, 0px))', left: '50%', transform: 'translateX(-50%)', zIndex: 3000, display: 'flex', alignItems: 'center', gap: 14, padding: '14px 24px 14px 16px', background: 'rgba(20,10,30,0.95)', border: '1px solid var(--amber)', borderRadius: 999, boxShadow: '0 12px 32px rgba(0,0,0,0.35)', cursor: 'pointer', maxWidth: 'calc(100vw - 32px)' }}
     >
       <span style={{ fontSize: '2.2rem', lineHeight: 1 }}>{badge.icon}</span>
       <div>

@@ -1,5 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
-import { NavLink, useNavigate, useLocation } from 'react-router-dom';
+import { House, RotateCcw, Layers, BookOpen, TrendingUp, X } from 'lucide-react';
+import './mobileNavigation.css';
+import { NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { db } from '../../config/firebase';
@@ -8,18 +10,60 @@ import { COURSES } from '../../data/courses';
 import { FEATURES } from '../../data/features';
 import { STREAK_GOALS } from '../../data/srs';
 import { UI_TEXTS } from '../../data/uiTexts';
-import { getEpisodes, preloadLibrary } from '../../services/libraryCache';
+import { getEpisodes } from '../../services/libraryCache';
 import LevelPill from '../xp/LevelPill';
+import { useTaskReviews } from '../../context/useTaskReviews';
 
 export default function Navbar() {
   const { currentUser, userData, logout, setStreakGoal, userCourses, activeCourse, setActiveCourse } = useAuth();
   const h = UI_TEXTS[activeCourse];
+  const { unreadCount } = useTaskReviews();
+  const correctionLabel = activeCourse === 'es' ? `${unreadCount} ${unreadCount === 1 ? 'corrección sin ver' : 'correcciones sin ver'}` : `${unreadCount} ${unreadCount === 1 ? 'correção não vista' : 'correções não vistas'}`;
+  const correctionCount = unreadCount > 0 && <span className="nav-review-count" aria-hidden="true">{unreadCount > 99 ? '99+' : unreadCount}</span>;
   const { theme, toggleTheme } = useTheme();
   const navigate = useNavigate();
-  const location = useLocation();
   const [showMenu, setShowMenu] = useState(false);
+  const mobileMenuRef = useRef(null);
+  const moreButtonRef = useRef(null);
   const [showStreakModal, setShowStreakModal] = useState(false);
   const streakGoal = userData?.streakGoal || 3;
+
+  // Keep keyboard focus and scrolling inside the mobile sheet while it is open.
+  useEffect(() => {
+    const media = window.matchMedia('(max-width: 768px)');
+    if (!showMenu || !media.matches) return;
+    const trigger = moreButtonRef.current;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const sheet = mobileMenuRef.current;
+    const focusable = () => [...sheet.querySelectorAll('a[href], button, input')]
+      .filter(element => !element.disabled && element.getClientRects().length);
+    focusable()[0]?.focus();
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') setShowMenu(false);
+      if (event.key !== 'Tab') return;
+      const elements = focusable();
+      const first = elements[0];
+      const last = elements[elements.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last?.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first?.focus();
+      }
+    };
+    const onResize = () => setShowMenu(false);
+    document.addEventListener('keydown', onKeyDown);
+    media.addEventListener('change', onResize);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener('keydown', onKeyDown);
+      media.removeEventListener('change', onResize);
+      trigger?.focus();
+    };
+  }, [showMenu]);
+
 
   // Seletor de curso (EN/ES) dentro dos menus: só para quem faz mais de um idioma
   const courseSwitch = (dark) => userCourses.length > 1 && (
@@ -44,7 +88,6 @@ export default function Navbar() {
   // Search State
   const [searchQuery, setSearchQuery] = useState('');
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
-  const [isLibraryHovered, setIsLibraryHovered] = useState(false);
   const [searchData, setSearchData] = useState(null);
   const searchRef = useRef(null);
   const mobileSearchRef = useRef(null);
@@ -90,9 +133,10 @@ export default function Navbar() {
 
   const handleResultClick = (item) => {
     setIsDropdownOpen(false);
+    setShowMenu(false);
     setSearchQuery('');
     if (item.searchType === 'week') {
-      navigate('/', { state: { openWeekId: item.id, _t: Date.now() } });
+      navigate('/review', { state: { openWeekId: item.id, _t: Date.now() } });
     } else {
       // Fallback para qualquer outro tipo (que será a biblioteca)
       navigate('/library', { state: { openEpisodeId: item.id, _t: Date.now() } });
@@ -105,163 +149,32 @@ export default function Navbar() {
   };
 
   const initial = userData?.name ? userData.name.charAt(0).toUpperCase() : 'A';
-  const planName = userData?.plan || 'Foundation';
 
-  // Helper to check if Semanas is active (if we are on home but specifically scrolled to Semanas, or just map it to /)
-  const isInicio = location.pathname === '/';
-  
+
+
   return (
+    <>
     <nav className="navbar">
       {/* Esquerda: Logo e Links */}
       <div className="nav-left">
         <img src="/logo.png" alt="YV Language Club" style={{ height: 40, cursor: 'pointer', transform: 'scale(1.8)', transformOrigin: 'left center', marginLeft: '10px' }} onClick={() => navigate('/')} />
-        
+
         <div className="nav-links">
-          <NavLink 
-            to="/"
-            style={({ isActive }) => ({
-              textDecoration: 'none',
-              color: isActive ? 'var(--amber)' : '#ffffff',
-              fontWeight: 500,
-              fontSize: '1rem',
-              display: 'flex',
-              alignItems: 'center',
-              position: 'relative',
-              height: '100%',
-              whiteSpace: 'nowrap'
-            })}
-          >
-            {({ isActive }) => (
-              <>
-                {h.navHome}
-                {isActive && (
-                  <span style={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: 3, background: 'var(--amber)', borderRadius: '3px 3px 0 0' }} />
-                )}
-              </>
-            )}
-          </NavLink>
-
-          <a 
-            href="/history"
-            onClick={(e) => {
-              e.preventDefault();
-              navigate('/history');
-            }}
-            style={{
-              textDecoration: 'none',
-              color: location.pathname === '/history' ? 'var(--amber)' : '#ffffff',
-              fontWeight: 500,
-              fontSize: '1rem',
-              display: 'flex',
-              alignItems: 'center',
-              height: '100%',
-              whiteSpace: 'nowrap',
-              opacity: location.pathname === '/history' ? 1 : 0.8
-            }}
-            onMouseEnter={e => e.currentTarget.style.opacity = 1}
-            onMouseLeave={e => e.currentTarget.style.opacity = 0.8}
-          >
-            {h.navHistory}
-          </a>
-
-          <NavLink 
-            to="/flashcards"
-            style={({ isActive }) => ({
-              textDecoration: 'none',
-              color: isActive ? 'var(--amber)' : '#ffffff',
-              fontWeight: 500,
-              fontSize: '1rem',
-              display: 'flex',
-              alignItems: 'center',
-              position: 'relative',
-              height: '100%',
-              whiteSpace: 'nowrap'
-            })}
-          >
-            {({ isActive }) => (
-              <>
-                {h.navGames}
-                {isActive && (
-                  <span style={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: 3, background: 'var(--amber)', borderRadius: '3px 3px 0 0' }} />
-                )}
-              </>
-            )}
-          </NavLink>
-
-          <div 
-            style={{ position: 'relative', height: '100%', display: 'flex', alignItems: 'center' }}
-            onMouseEnter={() => setIsLibraryHovered(true)}
-            onMouseLeave={() => setIsLibraryHovered(false)}
-          >
-            <div
-              style={{
-                textDecoration: 'none',
-                color: (location.pathname === '/library' || location.pathname === '/voice-lab') ? 'var(--amber)' : '#ffffff',
-                fontWeight: 500,
-                fontSize: '1rem',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 8,
-                position: 'relative',
-                height: '100%',
-                whiteSpace: 'nowrap',
-                cursor: 'pointer'
-              }}
-              onClick={() => navigate('/library')}
-              onMouseEnter={() => preloadLibrary(activeCourse)}
-            >
-              {h.navLibrary} ▾
-              {(location.pathname === '/library' || location.pathname === '/voice-lab') && (
-                <span style={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: 3, background: 'var(--amber)', borderRadius: '3px 3px 0 0' }} />
-              )}
-            </div>
-            
-            {isLibraryHovered && (
-              <div style={{
-                position: 'absolute',
-                top: '100%',
-                left: '50%',
-                transform: 'translateX(-50%)',
-                background: 'var(--hero-c)',
-                border: '1px solid rgba(255,255,255,0.15)',
-                borderRadius: 16,
-                boxShadow: '0 10px 30px rgba(0,0,0,0.5)',
-                padding: '8px',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '4px',
-                zIndex: 100,
-                minWidth: '160px',
-                marginTop: '-5px'
-              }}>
-                <NavLink to="/library" style={{ textDecoration: 'none' }} onClick={() => setIsLibraryHovered(false)}>
-                  <div style={{ padding: '10px 16px', color: '#fff', borderRadius: 8, background: location.pathname === '/library' ? 'rgba(255,255,255,0.1)' : 'transparent', transition: '0.2s', cursor: 'pointer', fontWeight: 500 }} onMouseEnter={e => e.currentTarget.style.background = 'rgba(255,255,255,0.1)'} onMouseLeave={e => e.currentTarget.style.background = location.pathname === '/library' ? 'rgba(255,255,255,0.1)' : 'transparent'}>
-                    Input Library
-                  </div>
-                </NavLink>
-                {FEATURES.voiceLab && (
-                  <NavLink to="/voice-lab" style={{ textDecoration: 'none' }} onClick={() => setIsLibraryHovered(false)}>
-                    <div style={{ padding: '10px 16px', color: '#fff', borderRadius: 8, background: location.pathname === '/voice-lab' ? 'rgba(255,255,255,0.1)' : 'transparent', transition: '0.2s', cursor: 'pointer', fontWeight: 500, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }} onMouseEnter={e => e.currentTarget.style.background = 'rgba(255,255,255,0.1)'} onMouseLeave={e => e.currentTarget.style.background = location.pathname === '/voice-lab' ? 'rgba(255,255,255,0.1)' : 'transparent'}>
-                      Voice Lab
-                      <span style={{ fontSize: '0.65rem', background: 'var(--plum)', padding: '2px 6px', borderRadius: 8, fontWeight: 'bold' }}>NOVO</span>
-                    </div>
-                  </NavLink>
-                )}
-              </div>
-            )}
-          </div>
+          {[
+            ['/', h.bottomHome], ['/review', h.bottomReview], ['/flashcards', h.bottomGames], ['/library', h.bottomLibrary], ['/progress', h.bottomProgress]
+          ].map(([to, label]) => <NavLink key={to} to={to} end={to === '/'} aria-label={to === '/progress' && unreadCount ? `${label}, ${correctionLabel}` : undefined} className={({ isActive }) => `desktop-nav-link${isActive ? ' active' : ''}`}>{label}{to === '/progress' && correctionCount}</NavLink>)}
         </div>
       </div>
 
       {/* Direita: Busca e Perfil */}
       <div className="nav-actions-container">
-        
+
         {/* Barra de Busca Funcional */}
         <div className="hide-on-mobile" style={{ position: 'relative' }} ref={searchRef}>
           <span style={{ position: 'absolute', left: 15, top: '50%', transform: 'translateY(-50%)', color: 'rgba(255,255,255,0.4)' }}>🔍</span>
-          <input 
-            type="text" 
-            placeholder={h.searchPlaceholder} 
+          <input
+            type="text"
+            placeholder={h.searchPlaceholder}
             value={searchQuery}
             onChange={(e) => { setSearchQuery(e.target.value); setIsDropdownOpen(true); }}
             onFocus={handleSearchFocus}
@@ -279,7 +192,7 @@ export default function Navbar() {
             }}
             onFocusCapture={e => e.target.style.background = 'rgba(255,255,255,0.1)'}
           />
-          
+
           {isDropdownOpen && searchQuery.trim() && (
             <div style={{
               position: 'absolute',
@@ -296,9 +209,9 @@ export default function Navbar() {
               {getFilteredResults().length > 0 ? (
                 <div style={{ display: 'flex', flexDirection: 'column' }}>
                   {getFilteredResults().map(item => (
-                    <div 
-                      key={item.id} 
-                      onClick={(e) => handleResultClick(item)}
+                    <div
+                      key={`${item.searchType}:${item.id}`}
+                      onClick={() => handleResultClick(item)}
                       style={{ padding: '12px 16px', borderBottom: '1px solid rgba(255,255,255,0.05)', cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: 4 }}
                       onMouseEnter={e => e.currentTarget.style.background = 'rgba(255,255,255,0.08)'}
                       onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
@@ -342,9 +255,10 @@ export default function Navbar() {
           </div>
         </div>
 
+        <button ref={moreButtonRef} className="mobile-avatar" type="button" aria-label={h.navAccount} aria-expanded={showMenu} aria-controls="mobile-more-menu" aria-haspopup="dialog" onClick={() => setShowMenu(!showMenu)}>{initial}</button>
         {/* Dropdown de Usuário */}
         <div style={{ position: 'relative' }} className="hide-on-mobile">
-          <div 
+          <div
             onClick={() => setShowMenu(!showMenu)}
             style={{ display: 'flex', alignItems: 'center', gap: 12, cursor: 'pointer', padding: '6px 12px', borderRadius: 99, transition: '0.2s', background: showMenu ? 'rgba(255,255,255,0.1)' : 'transparent' }}
           >
@@ -373,20 +287,21 @@ export default function Navbar() {
             }}>
               {courseSwitch(false)}
               {userCourses.length > 1 && <div style={{ height: 1, background: 'var(--line)', margin: '5px 0' }} />}
-              <button 
+              <button
                   onClick={() => {
                     navigate('/account');
                     setShowMenu(false);
-                  }} 
+                  }}
                   style={{ display: 'flex', alignItems: 'center', gap: 10, background: 'transparent', border: 'none', color: 'var(--text)', padding: '8px 15px', width: '100%', textAlign: 'left', cursor: 'pointer', fontSize: '0.9rem' }}
                 >👤 {h.navAccount}
               </button>
+              <button onClick={() => { navigate('/history'); setShowMenu(false); }} style={{ display: 'block', padding: '10px 15px', width: '100%', border: 'none', background: 'transparent', color: 'var(--text)', textAlign: 'left', cursor: 'pointer' }}>{h.navHistory}</button>
               <button onClick={() => { navigate('/viagem'); setShowMenu(false); }} style={{ display: 'flex', alignItems: 'center', gap: 10, background: 'transparent', border: 'none', color: 'var(--text)', padding: '8px 15px', width: '100%', textAlign: 'left', cursor: 'pointer', fontSize: '0.9rem' }}>✈️ {h.jrKicker}</button>
-              <button 
+              <button
                   onClick={() => {
                     navigate('/glossary');
                     setShowMenu(false);
-                  }} 
+                  }}
                   style={{ display: 'flex', alignItems: 'center', gap: 10, background: 'transparent', border: 'none', color: 'var(--text)', padding: '8px 15px', width: '100%', textAlign: 'left', cursor: 'pointer', fontSize: '0.9rem' }}
                 >📖 {h.navGlossary}
               </button>
@@ -401,27 +316,27 @@ export default function Navbar() {
           )}
         </div>
 
-        <button className="hamburger" onClick={() => { if (!showMenu) preloadLibrary(activeCourse); setShowMenu(!showMenu); }}>
-          ☰
-        </button>
       </div>
+    </nav>
 
-      {/* Mobile Menu */}
-      <div className={`mobile-menu ${showMenu ? 'open' : ''}`}>
-        <NavLink to="/" onClick={() => setShowMenu(false)}>{h.navHome}</NavLink>
-        <NavLink to="/viagem" onClick={() => setShowMenu(false)}>{h.navJourney}</NavLink>
+      {showMenu && <button className="mobile-menu-backdrop" aria-label={h.navClose} onClick={() => setShowMenu(false)} />}
+      <div ref={mobileMenuRef} id="mobile-more-menu" className={`mobile-menu ${showMenu ? 'open' : ''}`}
+        role={showMenu ? 'dialog' : undefined} aria-modal={showMenu ? 'true' : undefined} aria-labelledby="mobile-menu-title">
+        <div className="mobile-menu-heading">
+          <h2 id="mobile-menu-title">{h.navAccount}</h2>
+          <button className="mobile-menu-close" aria-label={h.navClose} onClick={() => setShowMenu(false)}><X size={22} /></button>
+        </div>
         <NavLink to="/history" onClick={() => setShowMenu(false)}>{h.navHistory}</NavLink>
-        <NavLink to="/flashcards" onClick={() => setShowMenu(false)}>{h.navGames}</NavLink>
-        <NavLink to="/library" onClick={() => setShowMenu(false)}>{h.navLibraryMenu}</NavLink>
+        <NavLink to="/viagem" onClick={() => setShowMenu(false)}>{h.navJourney}</NavLink>
         {FEATURES.voiceLab && <NavLink to="/voice-lab" onClick={() => setShowMenu(false)}>Voice Lab</NavLink>}
         <NavLink to="/glossary" onClick={() => setShowMenu(false)}>{h.navGlossary}</NavLink>
-        
+
         {/* Mobile Search Bar */}
         <div style={{ position: 'relative', margin: '15px 20px' }} ref={mobileSearchRef}>
           <span style={{ position: 'absolute', left: 15, top: '50%', transform: 'translateY(-50%)', color: 'rgba(255,255,255,0.4)' }}>🔍</span>
-          <input 
-            type="text" 
-            placeholder={h.searchPlaceholder} 
+          <input
+            type="text"
+            placeholder={h.searchPlaceholder}
             value={searchQuery}
             onChange={(e) => { setSearchQuery(e.target.value); setIsDropdownOpen(true); }}
             onFocus={handleSearchFocus}
@@ -453,8 +368,8 @@ export default function Navbar() {
               {getFilteredResults().length > 0 ? (
                 <div style={{ display: 'flex', flexDirection: 'column', maxHeight: 300, overflowY: 'auto' }}>
                   {getFilteredResults().map(item => (
-                    <div 
-                      key={item.id} 
+                    <div
+                      key={`${item.searchType}:${item.id}`}
                       onClick={() => handleResultClick(item)}
                       style={{ padding: '12px 16px', borderBottom: '1px solid rgba(255,255,255,0.05)', cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: 4 }}
                     >
@@ -513,6 +428,23 @@ export default function Navbar() {
           </div>
         </div>
       )}
-    </nav>
+      <nav className="mobile-bottom-nav" aria-label={h.navMain}>
+        {[
+          { to: '/', label: h.bottomHome, Icon: House },
+          { to: '/review', label: h.bottomReview, Icon: RotateCcw },
+          { to: '/flashcards', label: h.bottomGames, Icon: Layers },
+          { to: '/library', label: h.bottomLibrary, Icon: BookOpen },
+          { to: '/progress', label: h.bottomProgress, Icon: TrendingUp },
+        ].map(({ to, label, Icon }) => (
+          <NavLink key={to} to={to} end={to === '/'}
+            aria-label={to === '/progress' && unreadCount ? `${label}, ${correctionLabel}` : undefined}
+            className={({ isActive }) => `mobile-tab${isActive ? ' is-active' : ''}`}
+            onClick={() => { setShowMenu(false); setIsDropdownOpen(false); }}>
+            <span className="nav-progress-icon"><Icon size={22} strokeWidth={1.8} aria-hidden="true" />{to === '/progress' && correctionCount}</span>
+            <span>{label}</span>
+          </NavLink>
+        ))}
+      </nav>
+    </>
   );
 }

@@ -33,3 +33,17 @@ test('respostas concorrentes são combinadas e conclusão não é sobrescrita', 
   assert.equal(assignment.status,'completed'); assert.equal(assignment.score,1);
   assert.equal(dailyAnswer(assignment,qs,1,'A','now'),null);
 });
+test('review concluído em inglês não marca o checklist de espanhol', () => {
+  const en = next({}, 7, { actions: ['review_round'], review: true, course: 'en' });
+  assert.equal(en.reviewBatchesByCourse.en.count, 1);
+  assert.equal(en.reviewBatchesByCourse.es, undefined);
+  const es = next(en, 7, { actions: ['review_round'], review: true, course: 'es' });
+  assert.equal(es.reviewBatchesByCourse.en.count, 1);
+  assert.equal(es.reviewBatchesByCourse.es.count, 1);
+});
+test('review por curso reinicia a contagem quando muda o dia de estudo', () => {
+  const data = { reviewBatchesByCourse: { en: { date: '2026-12-20', count: 3 } } };
+  const result = next(data, 7, { review: true, course: 'en' });
+  assert.equal(result.reviewBatchesByCourse.en.date, today);
+  assert.equal(result.reviewBatchesByCourse.en.count, 1);
+});
