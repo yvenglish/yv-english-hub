@@ -28,7 +28,7 @@ export default function ProgressGoals() {
   };
 
   return <div className="progress-grid progress-details">
-    <section className="progress-detail-card">
+    <section className="progress-detail-card progress-level-card">
       <h3 className="progress-detail-label"><GraduationCap size={18} strokeWidth={1.6} aria-hidden="true" />{es ? 'Nivel actual' : 'Nível atual'}</h3>
       <div className="progress-level-heading"><strong>{es ? 'Nivel' : 'Nível'} {xp.level}</strong><span>{es ? 'Siguiente' : 'Próximo'}: {xp.level + 1}</span></div>
       <div className="progress-track" role="progressbar" aria-label={es ? 'Avance de nivel' : 'Avanço de nível'} aria-valuemin={0} aria-valuemax={100} aria-valuenow={xp.pct} aria-valuetext={`${xp.current} / ${xp.needed} XP`}><span style={{ width: `${xp.pct}%` }} /></div>

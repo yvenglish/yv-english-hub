@@ -267,7 +267,7 @@ export function AuthProvider({ children }) {
 
   const recordStudy = async (wordsCount, _extraUpdates = {}, xp = {}) => {
     const today = getStudyDayStr();
-    return changeProfile(profile => ({ ...studyProgress(profile, wordsCount, today, xp), checkBadges: true }));
+    return changeProfile(profile => ({ ...studyProgress(profile, wordsCount, today, { ...xp, course: activeCourse }), checkBadges: true }));
   };
 
   // Respostas, conclusão, XP e streak da Daily são uma única operação atômica.
@@ -434,7 +434,8 @@ export function AuthProvider({ children }) {
   };
 
   // Rodadas da Daily Review concluídas hoje (cada rodada tem até 7 palavras)
-  const reviewBatchesToday = userData?.reviewBatches?.date === getStudyDayStr() ? userData.reviewBatches.count : 0;
+  const courseReview = userData?.reviewBatchesByCourse?.[activeCourse];
+  const reviewBatchesToday = courseReview ? (courseReview.date === getStudyDayStr() ? courseReview.count : 0) : userCourses.length === 1 && userData?.reviewBatches?.date === getStudyDayStr() ? userData.reviewBatches.count : 0;
 
   // Cards para revisar hoje, dos mais atrasados para os mais recentes
   const getDueFlashcards = async () => {

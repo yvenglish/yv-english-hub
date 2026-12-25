@@ -24,11 +24,23 @@ try {
   await page.goto(base);
   await visible(page.getByText('Próxima aula', { exact: true }));
   await visible(page.getByRole('link', { name: 'Entrar na aula', exact: true }));
+  await visible(page.getByText('7 palavras para hoje', { exact: true }));
+  assert.equal(await page.locator('[data-checklist-item="daily"]').getAttribute('data-completed'), 'false');
+  assert.equal(await page.locator('[data-checklist-item="review"]').getAttribute('data-completed'), 'false');
+
   await page.screenshot({ path: '/tmp/hub-home-mobile.png', fullPage: true });
   assert.deepEqual(await page.locator('.mobile-bottom-nav .mobile-tab').allTextContents(), ['Home', 'Review', 'Games', 'Library', 'Progress']);
   assert.equal(await page.locator('.home-news-shortcut .feature-card').count(), 1);
   await page.getByRole('navigation', { name: 'Navegação principal' }).getByRole('link', { name: 'Review', exact: true }).click();
   await visible(page.getByText('Dinner plans', { exact: true }));
+  await page.evaluate(() => { const a = window.mock.data.get('daily_assignments/a1'); a.status = 'completed'; a.completedAt = '2026-12-24T22:00:00Z'; });
+  await page.locator('.mobile-bottom-nav').getByText('Home', { exact: true }).click();
+  await visible(page.locator('[data-checklist-item="daily"]').getByText('Concluído', { exact: true }));
+  assert.equal(await page.locator('[data-checklist-item="daily"]').getAttribute('data-completed'), 'true');
+  await page.evaluate(() => { const a = window.mock.data.get('daily_assignments/a1'); a.status = 'pending'; delete a.completedAt; });
+  await page.locator('[data-checklist-item="daily"]').click();
+  await visible(page.getByText('Dinner plans', { exact: true }));
+
   const cardToDailyGap = await page.evaluate(() => document.querySelector('.review-daily-panel').getBoundingClientRect().top - document.querySelector('.review-vocabulary').getBoundingClientRect().bottom);
   assert.ok(cardToDailyGap < 50, 'Daily should follow the vocabulary review without a viewport-sized gap');
   assert.equal(await page.getByText('Meu deck', { exact: true }).count(), 0);
@@ -88,6 +100,9 @@ try {
   await visible(page.getByText('El Tiempo de Fluencia', { exact: true }));
   await visible(page.getByText('Noticias a tu nivel', { exact: true }));
   await visible(page.getByText('Próxima clase', { exact: true }));
+  await visible(page.locator('[data-checklist-item="review"]').getByText('Al día', { exact: true }));
+  assert.equal(await page.locator('[data-checklist-item="review"]').getAttribute('data-completed'), 'true');
+
   await visible(page.getByRole('link', { name: 'Entrar en clase', exact: true }));
   await visible(page.getByText('Horario', { exact: true }));
   await visible(page.getByText('Duración', { exact: true }));

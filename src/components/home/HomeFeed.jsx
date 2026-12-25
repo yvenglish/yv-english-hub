@@ -1,4 +1,3 @@
-import JourneyCard from './JourneyCard';
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { collection, getDocs, query, where } from 'firebase/firestore';
@@ -78,7 +77,6 @@ export default function HomeFeed() {
   return (
     <>
       <style>{'.feed-card { transition: 0.25s; } .feed-card:hover { transform: translateY(-4px); border-color: var(--amber) !important; } .review-hero { transition: 0.25s; } .review-hero:hover { transform: translateY(-3px); } .feed-scroll::-webkit-scrollbar { height: 6px; } .feed-scroll::-webkit-scrollbar-thumb { background: var(--line); border-radius: 99px; }'}</style>
-      <JourneyCard />
 
       {hasFeed ? (
     <section className="section-block">

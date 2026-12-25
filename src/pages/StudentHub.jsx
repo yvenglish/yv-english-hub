@@ -10,6 +10,8 @@ import { collection, query, where, getDocs, doc, setDoc } from 'firebase/firesto
 import { requestNotificationPermission } from '../services/notificationService';
 import WeekTask from '../components/production/WeekTask';
 import HomeFeed from '../components/home/HomeFeed';
+import HomeTodayChecklist from '../components/home/HomeTodayChecklist';
+import JourneyCard from '../components/home/JourneyCard';
 import { inCourse } from '../data/courses';
 import { studyDay } from '../data/srs';
 import { pickAdaptiveDaily } from '../data/adaptiveDaily';
@@ -26,6 +28,12 @@ export default function StudentHub({ section = 'home' }) {
   const h = UI_TEXTS[activeCourse];
   const navigate = useNavigate();
   const location = useLocation();
+  useEffect(() => {
+    if (isReview && ['daily-panel', 'review-vocabulary-panel'].includes(location.state?.focus)) {
+      document.getElementById(location.state.focus)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, [isReview, location.state?.focus]);
+
 
   const [weeks, setWeeks] = useState([]);
   const [selectedWeek, setSelectedWeek] = useState(null);
@@ -105,7 +113,7 @@ export default function StudentHub({ section = 'home' }) {
     setActiveTranslation(null);
     setWordTapError(null);
     setDailyLoading(false);
-    if (isReview && currentUser && userData?.plan !== 'Foundation') fetchDailyAssignment();
+    if (currentUser && userData?.plan !== 'Foundation') fetchDailyAssignment();
     return () => { dailyRequestRef.current += 1; };
   }, [dailyScope, isReview]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -184,7 +192,11 @@ export default function StudentHub({ section = 'home' }) {
       // Confere o curso do texto, além do curso do agendamento. Não apaga histórico.
       const valid = assignments.filter(a => bankById.has(a.contentId));
       let { target, pendingTodayCount, needsAutopilot } = pickDailyAssignment(valid, today, { course: activeCourse, advance });
-      if (needsAutopilot) {
+      let dailyAvailable = false;
+      if (needsAutopilot && !isReview) {
+        dailyAvailable = !!pickAdaptiveDaily(bank, assignments, { course: activeCourse, profile: userData?.dailyProfile?.[activeCourse], today });
+      }
+      if (needsAutopilot && isReview) {
         const selection = pickAdaptiveDaily(bank, assignments, { course: activeCourse, profile: userData?.dailyProfile?.[activeCourse], today });
         const picked = selection?.item;
         if (picked) {
@@ -212,7 +224,7 @@ export default function StudentHub({ section = 'home' }) {
       if (details && !details.questions?.length && details.question) {
         details.questions = [{ questionText: details.question, options: details.options, correctOption: details.correctOption }];
       }
-      setDailyResult({ scope, assignment: target, details, pendingTodayCount, loading: false, error: false });
+      setDailyResult({ scope, assignment: target, details, pendingTodayCount, available: dailyAvailable, loading: false, error: false });
       setActiveTranslation(null);
       setWordTapError(null);
     } catch (err) {
@@ -222,9 +234,6 @@ export default function StudentHub({ section = 'home' }) {
   };
 
   const studentName = userData?.name || 'Aluno';
-  const welcomeDate = new Intl.DateTimeFormat(activeCourse === 'es' ? 'es-ES' : 'pt-BR', {
-    weekday: 'long', day: 'numeric', month: 'long'
-  }).format(new Date());
   // Conteúdos extras ainda não vistos (até 3). Os vistos saem da home na próxima visita e ficam no Histórico.
   const seenAtLoad = userData?.completedExtraContents || [];
   const unseenExtras = extraContents.filter(c => !seenAtLoad.includes(c.id)).slice(0, 3);
@@ -318,7 +327,7 @@ export default function StudentHub({ section = 'home' }) {
   const hasPendingTask = week => week.task && !['submitted', 'corrected'].includes(submissions[week.id]?.status);
   const olderTasks = weeks.slice(0, -3).filter(hasPendingTask);
   const dailyPanel = (
-        <section className="review-daily-panel">
+        <section id="daily-panel" className="review-daily-panel">
           <div style={{ background: 'var(--paper)', width: '100%', maxWidth: '100%', borderRadius: 32, overflow: 'hidden', position: 'relative', border: '1px solid var(--line)', maxHeight: '100%', display: 'flex', flexDirection: 'column', boxShadow: 'none' }}>
             <div style={{ padding: '30px 30px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid var(--line)', flexShrink: 0 }}>
               <div>
@@ -450,37 +459,22 @@ export default function StudentHub({ section = 'home' }) {
   return (
     <div className="site-shell unlocked">
       {isReview ? <div className="review-heading"><p className="eyebrow">{activeCourse === 'es' ? 'Tu práctica de hoy' : 'Sua prática de hoje'}</p><h1>{activeCourse === 'es' ? 'Repaso' : 'Review'}</h1></div> : (
-        <header className="student-welcome">
-          <div className="student-welcome-meta">
-            <p className="student-welcome-date">{welcomeDate}</p>
-            <span className="student-welcome-course">{activeCourseInfo.label}</span>
-          </div>
-          <h1>
-            <span className="student-welcome-greeting">{activeCourseInfo.greeting},</span>{' '}
-            <em className="student-welcome-name">{studentName}{activeCourse === 'es' ? '!' : ''}</em>
-          </h1>
-          <div className="student-welcome-rule" aria-hidden="true" />
+        <header className="hero student-welcome">
+          <div className="hero-inner"><div className="hero-grid">
+            <div className="hero-body"><p className="eyebrow">{h.eyebrow}</p><h1>{activeCourseInfo.greeting},<br/><em>{studentName}{activeCourse === 'es' ? '!' : ''}</em> <span className="student-welcome-sparkle" aria-hidden="true">✦</span></h1></div>
+            <HomeTodayChecklist day={dailyDay} dailyAvailable={currentDaily?.available} dailyAssignment={dailyAssignment} dailyFetching={dailyFetching} dailyError={dailyError} hasNextPending={hasNextPending} />
+          </div></div>
         </header>
       )}
 
       <main>
-        {!isReview && <NextLessonCard weeks={weeks} />}
+        {!isReview && <><JourneyCard /><NextLessonCard weeks={weeks} /></>}
         {isReview && <>
-          <Flashcards reviewOnly />
+          <section id="review-vocabulary-panel"><Flashcards reviewOnly /></section>
           {planName === 'Foundation' ? <button className="feature-card" onClick={handleDailyClick}><strong>{h.dailyTitle}</strong><small>{activeCourse === 'es' ? 'El Daily está disponible en los planes Fluency y Performance.' : 'O Daily está disponível nos planos Fluency e Performance.'}</small></button> : dailyPanel}
         </>}
 
-        {showNotificationBanner && (
-          <div style={{ background: 'rgba(138, 124, 255, 0.15)', border: '1px solid var(--purple)', borderRadius: 16, padding: '16px 24px', marginBottom: 30, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 15 }}>
-            <div>
-              <h4 style={{ margin: '0 0 5px 0', color: '#fff', fontSize: '1rem' }}>{h.reminderTitle}</h4>
-              <p style={{ margin: 0, color: 'var(--muted)', fontSize: '0.85rem' }}>{h.reminderText}</p>
-            </div>
-            <button onClick={handleEnableNotifications} style={{ background: 'var(--purple)', color: '#fff', border: 'none', padding: '10px 20px', borderRadius: 99, fontWeight: 'bold', cursor: 'pointer' }}>
-              {h.enableAlerts}
-            </button>
-          </div>
-        )}
+
 
         {!isReview && <>
           <HomeFeed />
@@ -583,6 +577,17 @@ export default function StudentHub({ section = 'home' }) {
         </section>
 
         </>}
+        {showNotificationBanner && (
+          <div style={{ background: 'rgba(138, 124, 255, 0.15)', border: '1px solid var(--purple)', borderRadius: 16, padding: '16px 24px', marginBottom: 30, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 15 }}>
+            <div>
+              <h4 style={{ margin: '0 0 5px 0', color: '#fff', fontSize: '1rem' }}>{h.reminderTitle}</h4>
+              <p style={{ margin: 0, color: 'var(--muted)', fontSize: '0.85rem' }}>{h.reminderText}</p>
+            </div>
+            <button onClick={handleEnableNotifications} style={{ background: 'var(--purple)', color: '#fff', border: 'none', padding: '10px 20px', borderRadius: 99, fontWeight: 'bold', cursor: 'pointer' }}>
+              {h.enableAlerts}
+            </button>
+          </div>
+        )}
       </main>
 
       {showUpgradeModal && (

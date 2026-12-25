@@ -2,6 +2,8 @@
 
 The student shell now has Home, Review, Games, Library and Progress. Spanish labels follow the active course. The bottom bar is only displayed at widths up to 768px; desktop uses the top navigation. Account/settings/search/history remain in the avatar menu.
 
+Home is ordered as welcome/checklist, journey, next lesson, feed, localized news and recommendations. Its checklist shows Daily and course-specific Daily Review completion, plus the profile streak. Opening Home reads Daily availability without creating an Auto-Pilot assignment; the Review keeps its existing assignment creation flow. Interactive accents use blue-lilac while achievements retain gold.
+
 Review reuses the current Daily assignment/answer flow and flashcard study engine. It only displays the due review batch, the Daily inline, the three latest material records and older pending tasks. Games retains assigned decks and their mastery meters. Existing week IDs, submissions, flashcard progress, XP and game scores are not migrated or replaced.
 
 ## Calendar

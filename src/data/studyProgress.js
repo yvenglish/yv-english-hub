@@ -9,7 +9,7 @@ export function claimXp(data, actions, today, claim = null) {
   return result;
 }
 
-export function studyProgress(data, words, today, { actions = [], claim = null, daily = false, review = false } = {}) {
+export function studyProgress(data, words, today, { actions = [], claim = null, daily = false, review = false, course = null } = {}) {
   if (claim && (data.xpClaimed || []).includes(claim)) return { updates: {}, xpResult: applyXp(data, [], today), goalJustReached: false, streakGoalCompleted: false, newStreak: data.currentStreak || 0 };
   const count = (data.lastStudyDate === today ? data.wordsStudiedToday || 0 : 0) + Math.max(0, words || 0);
   let streak = data.currentStreak || 0;
@@ -30,7 +30,13 @@ export function studyProgress(data, words, today, { actions = [], claim = null, 
   const xpResult = claimXp(data, [...actions, ...(streakGoalCompleted ? ['streak_goal'] : [])], today, claim);
   const updates = { ...xpResult.updates, wordsStudiedToday: count, currentStreak: streak, lastStudyDate: today, lastStreakDate: date, ...goalUpdates };
   if (daily) Object.assign(updates, { lastDailyDate: today, dailyStreak: data.lastDailyDate === today ? data.dailyStreak || 1 : data.lastDailyDate === addDays(today, -1) ? (data.dailyStreak || 0) + 1 : 1 });
-  if (review) updates.reviewBatches = { date: today, count: (data.reviewBatches?.date === today ? data.reviewBatches.count || 0 : 0) + 1 };
+  if (review) {
+    updates.reviewBatches = { date: today, count: (data.reviewBatches?.date === today ? data.reviewBatches.count || 0 : 0) + 1 };
+    if (['en', 'es'].includes(course)) {
+      const previous = data.reviewBatchesByCourse?.[course];
+      updates.reviewBatchesByCourse = { ...data.reviewBatchesByCourse, [course]: { date: today, count: (previous?.date === today ? previous.count || 0 : 0) + 1 } };
+    }
+  }
   return { updates, xpResult, goalJustReached, streakGoalCompleted, newStreak: streak };
 }
 
