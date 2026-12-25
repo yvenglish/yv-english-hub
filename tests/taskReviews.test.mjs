@@ -6,6 +6,7 @@ import { sendTaskReviewNotification } from '../api/_lib/taskReviewNotification.j
 const review = { id: 'w1', studentId: 'u1', course: 'en', status: 'reviewed', feedback: { comment: 'Good work' }, reviewRevision: 'r1', reviewedAt: '2026-12-25T12:00:00Z' };
 test('login returns to an internal correction link and rejects external destinations', () => {
   assert.equal(taskReviewLoginDestination('/progress?review=w1&course=es'), '/progress?review=w1&course=es');
+  assert.equal(taskReviewLoginDestination('/?notice=lesson&course=es'), '/?notice=lesson&course=es');
   for (const value of [undefined, '//outside.example/progress', 'https://outside.example/progress', '/login', '/\\outside.example/progress']) assert.equal(taskReviewLoginDestination(value), '/');
 });
 test('only corrected tasks owned by the enrolled student appear, sorted by correction date', () => {

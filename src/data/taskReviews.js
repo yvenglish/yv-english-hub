@@ -9,7 +9,8 @@ export function taskReviewLoginDestination(value) {
   if (typeof value !== 'string' || !value.startsWith('/')) return '/';
   try {
     const url = new URL(value, 'https://hub.invalid');
-    return url.origin === 'https://hub.invalid' && url.pathname === '/progress' ? url.pathname + url.search : '/';
+    const allowed = url.pathname === '/progress' || (url.pathname === '/' && url.searchParams.get('notice') === 'lesson');
+    return url.origin === 'https://hub.invalid' && allowed ? url.pathname + url.search : '/';
   } catch { return '/'; }
 }
 
@@ -22,7 +23,8 @@ export function taskReviewMessage(task) {
   const es = getCourse(task) === 'es';
   return {
     title: es ? '✨ ¡Tu tarea está corregida!' : '✨ Sua tarefa foi corrigida!',
-    body: es ? 'La profe ha dejado su feedback. Ábrelo en Progreso.' : 'A teacher deixou seu feedback. Abra em Progress.',
+    body: es ? 'La profe te ha dejado un feedback para seguir avanzando. Míralo en Progreso.' : 'Seu próximo passo está no feedback da teacher. Vem ver no Progress!',
+    actions: [{ action: 'view-feedback', title: es ? 'Ver corrección' : 'Ver correção' }],
     link: taskReviewLink(task)
   };
 }

@@ -82,4 +82,8 @@ export async function checkTaskReviews({ page, base, visible }) {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false, `Correction list overflow at ${width}`);
   }
   await page.setViewportSize({ width: 390, height: 844 });
+  await routeTo('/?notice=lesson&course=es');
+  await visible(page.getByRole('link', { name: 'Entrar en clase', exact: true }));
+  await page.waitForFunction(() => document.activeElement?.id === 'next-lesson');
+  assert.equal(await page.locator('.mobile-bottom-nav .mobile-tab').first().innerText(), 'Inicio');
 }

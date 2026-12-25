@@ -19,7 +19,7 @@ export const adminDb = initError ? null : getFirestore();
 export const adminAuth = initError ? null : getAuth();
 export { FieldValue };
 
-export const APP_URL = process.env.APP_URL || 'https://yv-english-hub.vercel.app';
+export const APP_URL = process.env.APP_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : 'https://yv-english-hub.vercel.app');
 
 const INVALID_TOKEN_CODES = [
   'messaging/registration-token-not-registered',
@@ -38,9 +38,12 @@ export const sendPushes = async (targets) => {
   const result = await getMessaging().sendEach(messages.map(({ target, token }) => ({
     token,
     notification: { title: target.title, body: target.body },
-    data: { title: target.title, body: target.body, link: target.link || APP_URL },
+    data: { title: target.title, body: target.body, link: target.link || APP_URL,
+      ...(target.actions?.[0] ? { actionTitle: target.actions[0].title, actionId: target.actions[0].action } : {}),
+      ...(target.tag ? { tag: target.tag } : {}) },
     webpush: {
-      notification: { icon: `${APP_URL}/logo.png` },
+      notification: { icon: `${APP_URL}/logocircular.jpeg`, ...(target.tag ? { tag: target.tag } : {}), ...(target.actions ? { actions: target.actions } : {}) },
+      ...(target.ttlSeconds !== undefined ? { headers: { TTL: String(target.ttlSeconds) } } : {}),
       fcmOptions: { link: target.link || APP_URL }
     }
   })));

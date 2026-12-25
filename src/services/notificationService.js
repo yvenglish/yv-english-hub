@@ -23,7 +23,7 @@ const saveTokenOnce = async (userId) => {
   await waitForActiveWorker(registration);
   const token = await getToken(messaging, { vapidKey: VAPID_KEY, serviceWorkerRegistration: registration });
   if (!token) return false;
-  await updateDoc(doc(db, "users", userId), { fcmToken: token, fcmTokens: arrayUnion(token) });
+  await updateDoc(doc(db, "users", userId), { fcmToken: token, fcmTokens: arrayUnion(token), notificationTimeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
   return true;
 };
 
@@ -64,9 +64,11 @@ export const listenForegroundMessages = async () => {
     const link = payload.data?.link || '/';
     try {
       const registration = await navigator.serviceWorker.getRegistration('/firebase-cloud-messaging-push-scope');
-      if (registration) await registration.showNotification(title, { body, icon: '/logo.png', data: { link } });
+      if (registration) await registration.showNotification(title, { body, icon: '/logocircular.jpeg', data: { link },
+        ...(payload.data?.actionTitle ? { actions: [{ action: payload.data.actionId || 'open', title: payload.data.actionTitle }] } : {}),
+        ...(payload.data?.tag ? { tag: payload.data.tag } : {}) });
       else {
-        const notification = new Notification(title, { body, icon: '/logo.png' });
+        const notification = new Notification(title, { body, icon: '/logocircular.jpeg' });
         notification.onclick = () => { const url = new URL(link, location.origin); if (url.origin === location.origin) location.assign(url.href); };
       }
     } catch (err) { console.warn("Não foi possível mostrar a notificação:", err); }

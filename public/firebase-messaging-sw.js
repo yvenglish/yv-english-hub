@@ -47,7 +47,9 @@ messaging.onBackgroundMessage((payload) => {
 
   return self.registration.showNotification(data.title || 'YV Language Club', {
     body: data.body,
-    icon: '/logo.png',
+    icon: '/logocircular.jpeg',
+    ...(data.actionTitle ? { actions: [{ action: data.actionId || 'open', title: data.actionTitle }] } : {}),
+    ...(data.tag ? { tag: data.tag } : {}),
     data: { link: data.link || '/' }
   });
 });
