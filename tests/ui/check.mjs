@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import assert from 'node:assert/strict';
 import react from '@vitejs/plugin-react';
 import { checkTaskReviews } from './taskReviewsCheck.mjs';
+import { checkPwaLayout } from './pwaLayoutCheck.mjs';
 const root = resolve(import.meta.dirname, '../..');
 const server = await createServer({ root, configFile: false, optimizeDeps: { entries: ['tests/ui/harness.html'] }, plugins: [react(), { name: 'isolated-harness', configureServer(server) { server.middlewares.use((req, _res, next) => { if (req.headers.accept?.includes('text/html')) req.url = '/tests/ui/harness.html'; next(); }); } }], resolve: { alias: [
   { find: /^firebase\/firestore$/, replacement: resolve(root, 'tests/ui/firestoreMock.js') },
@@ -25,6 +26,11 @@ await page.route('https://firestore.googleapis.com/**', route => route.fulfill({
 await page.route('https://**', route => route.request().url().includes('firestore.googleapis.com') ? route.fallback() : route.abort());
 const base = 'http://127.0.0.1:4175';
 const visible = async locator => { await locator.waitFor({ state: 'visible', timeout: 10000 }); assert.equal(await locator.isVisible(), true); };
+if (process.argv.includes('--pwa-layout')) {
+  try { await checkPwaLayout({ browser, base, errors }); assert.deepEqual(errors, []); }
+  finally { await browser.close(); await server.close(); }
+  process.exit(0);
+}
 try {
   await page.goto(base);
   await visible(page.getByRole('dialog', { name: 'Um lembrete para estudar?', exact: true }));
@@ -209,6 +215,7 @@ try {
     assert.equal(await fresh.getByRole('dialog').count(), 0, `No repeated or unnecessary prompt for ${permission} permission`);
     await freshContext.close();
   }
+  await checkPwaLayout({ browser, base, errors });
   assert.deepEqual(errors, []);
   console.log('UI: corrected tasks, live badges, seen revisions, EN/ES links, admin push retry, first-entry modal, navigation, 320–1440px and lesson agenda passed.');
 } catch (err) { console.error('Page errors:', errors); console.error('Overflow:', await page.evaluate(() => [...document.querySelectorAll('body *')].filter(e => e.getBoundingClientRect().right > innerWidth + 1).map(e => [e.tagName, e.className, Math.round(e.getBoundingClientRect().right)]).slice(0, 25))); console.error((await page.locator('body').innerText()).slice(0, 3500)); throw err; } finally { await browser.close(); await server.close(); }
