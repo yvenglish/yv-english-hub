@@ -44,7 +44,9 @@
 .review-heading h1 { font-family: 'Playfair Display', serif; font-size: 2.6rem; margin: 8px 0; color: var(--text); }
 .review-daily-panel { margin: 24px 0 36px; }
 .pending-week { display: block; width: 100%; margin: 12px 0; padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--paper); color: var(--text); text-align: left; cursor: pointer; font: inherit; }
+.home-news-shortcut { padding-top: 32px; }
 .home-news-shortcut .feature-card { width: 100%; text-decoration: none; }
+@media (min-width: 769px) { .home-news-shortcut { padding-top: 48px; } }
 
 :root.dark .review-daily-panel h2, :root.dark .review-daily-panel h4 { color: var(--text) !important; }
 .review-vocabulary { min-height: 0; }
