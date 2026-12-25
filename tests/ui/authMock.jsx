@@ -1,13 +1,14 @@
 /* eslint-disable react/only-export-components -- Isolated test harness, not a production component module. */
-import { createContext, useContext, useState } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
 import { COURSES } from '../../src/data/courses';
-import { doc, getDocs, collection, setDoc } from './firestoreMock';
+import { doc, getDocs, collection, setDoc, onSnapshot } from './firestoreMock';
 const Context = createContext(null);
 export function AuthProvider({ children }) {
   const [activeCourse, changeCourse] = useState(() => window.testInitialCourse || 'en');
   const [plan, changePlan] = useState('Fluency');
   const [goal, setGoal] = useState(3);
-  const user = window.mock.data.get('users/u1');
+  const [user, setUser] = useState(() => window.mock.data.get('users/u1'));
+  useEffect(() => onSnapshot(doc(null, 'users/u1'), snap => setUser(snap.data())), []);
   window.testPlan = changePlan;
   return <Context.Provider value={{
     currentUser: { uid: 'u1' }, userData: { ...user, plan, streakGoal: goal }, activeCourse,

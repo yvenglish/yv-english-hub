@@ -1,10 +1,13 @@
 import { useState, useEffect, useRef } from 'react';
-import { doc, getDoc } from 'firebase/firestore';
+import { doc, onSnapshot } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { db, storage } from '../../config/firebase';
 import { useAuth } from '../../context/AuthContext';
-import { RUBRIC, MAX_TEXT_LENGTH, MAX_AUDIO_SECONDS, getTaskTypeLabel, getRubricLabel, getRubricLevel } from '../../data/production';
+import { MAX_TEXT_LENGTH, MAX_AUDIO_SECONDS, getTaskTypeLabel } from '../../data/production';
 import { UI_TEXTS } from '../../data/uiTexts';
+import { useTaskReviews } from '../../context/useTaskReviews';
+import { isTaskReviewed, taskReviewVersion } from '../../data/taskReviews';
+import TaskFeedback from './TaskFeedback';
 
 const boxStyle = { padding: 20, background: 'var(--cream)', borderRadius: 20, border: '1px solid var(--line)' };
 const titleStyle = { fontSize: '0.9rem', textTransform: 'uppercase', color: 'var(--muted)', marginBottom: 15, fontWeight: 800 };
@@ -14,6 +17,10 @@ const titleStyle = { fontSize: '0.9rem', textTransform: 'uppercase', color: 'var
 export default function WeekTask({ week }) {
   const { currentUser, userData, submitWeekTask, activeCourseInfo, activeCourse } = useAuth();
   const h = UI_TEXTS[activeCourse];
+  const { markSeen } = useTaskReviews();
+  const [loadError, setLoadError] = useState(false);
+  const [seenError, setSeenError] = useState(false);
+  const [retryKey, setRetryKey] = useState(0);
   const task = week.task;
   const needsText = task?.type !== 'audio';
   const needsAudio = task?.type !== 'text';
@@ -33,11 +40,21 @@ export default function WeekTask({ week }) {
 
   useEffect(() => {
     if (!task) return;
-    getDoc(doc(db, 'submissions', week.id))
-      .then(snap => setSubmission(snap.exists() ? snap.data() : null))
-      .catch(err => console.error(err))
-      .finally(() => setLoaded(true));
-  }, [week.id, task]);
+    setLoaded(false); setLoadError(false);
+    return onSnapshot(doc(db, 'submissions', week.id), snap => {
+      setSubmission(snap.exists() ? snap.data() : null); setLoaded(true);
+    }, () => { setLoadError(true); setLoaded(true); });
+  }, [week.id, task, retryKey]);
+
+  const reviewVersion = submission && taskReviewVersion(submission);
+  useEffect(() => {
+    if (!isTaskReviewed(submission) || userData?.plan === 'Foundation') return;
+    let alive = true;
+    setSeenError(false);
+    markSeen({ ...submission, id: week.id }).catch(() => { if (alive) setSeenError(true); });
+    return () => { alive = false; };
+  }, [week.id, reviewVersion, submission?.status, markSeen, userData?.plan]); // eslint-disable-line react-hooks/exhaustive-deps
+
 
   // Libera o microfone e o timer se o modal fechar no meio da gravação
   useEffect(() => () => {
@@ -145,7 +162,7 @@ export default function WeekTask({ week }) {
       <div style={{ ...boxStyle, display: 'grid', gap: 16 }}>
         <p style={{ margin: 0, fontSize: '1.05rem', lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>{task.prompt}</p>
 
-        {!loaded ? (
+        {loadError ? <p role="alert">{activeCourse === 'es' ? 'No se pudo cargar la tarea.' : 'Não foi possível carregar a tarefa.'} <button type="button" onClick={() => setRetryKey(n => n + 1)}>{activeCourse === 'es' ? 'Reintentar' : 'Tentar novamente'}</button></p> : !loaded ? (
           <p style={{ margin: 0, color: 'var(--muted)' }}>{h.loading}</p>
         ) : submission ? (
           <>
@@ -154,19 +171,8 @@ export default function WeekTask({ week }) {
             )}
             {submission.audioUrl && <audio controls src={submission.audioUrl} style={{ width: '100%' }} />}
 
-            {submission.status === 'reviewed' && submission.feedback ? (
-              <div style={{ padding: 16, background: 'var(--paper)', borderRadius: 12, border: '1px solid var(--amber)' }}>
-                <p style={{ margin: '0 0 12px', fontWeight: 800, color: 'var(--amber)' }}>{h.teacherFeedback}</p>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 8, marginBottom: submission.feedback.comment ? 12 : 0 }}>
-                  {RUBRIC.filter(r => submission.feedback[r.key]).map(r => (
-                    <div key={r.key} style={{ fontSize: '0.85rem' }}>
-                      <span style={{ color: 'var(--muted)' }}>{getRubricLabel(r, activeCourse)}</span><br />
-                      <strong>{'★'.repeat(submission.feedback[r.key])}{'☆'.repeat(3 - submission.feedback[r.key])}</strong> {getRubricLevel(submission.feedback[r.key], activeCourse)}
-                    </div>
-                  ))}
-                </div>
-                {submission.feedback.comment && <p style={{ margin: 0, whiteSpace: 'pre-wrap', lineHeight: 1.5 }}>{submission.feedback.comment}</p>}
-              </div>
+            {isTaskReviewed(submission) ? (
+              <><TaskFeedback feedback={submission.feedback} course={activeCourse} />{seenError && <p role="alert">{activeCourse === 'es' ? 'No se pudo marcar como vista.' : 'Não foi possível marcar como vista.'} <button type="button" onClick={() => markSeen({ ...submission, id: week.id }).then(() => setSeenError(false)).catch(() => setSeenError(true))}>{activeCourse === 'es' ? 'Reintentar' : 'Tentar novamente'}</button></p>}</>
             ) : (
               <p style={{ margin: 0, color: 'var(--muted)', fontWeight: 600 }}>{h.sentWaiting}</p>
             )}

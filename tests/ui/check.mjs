@@ -3,10 +3,11 @@ import { chromium } from 'playwright';
 import { resolve } from 'node:path';
 import assert from 'node:assert/strict';
 import react from '@vitejs/plugin-react';
+import { checkTaskReviews } from './taskReviewsCheck.mjs';
 const root = resolve(import.meta.dirname, '../..');
 const server = await createServer({ root, configFile: false, optimizeDeps: { entries: ['tests/ui/harness.html'] }, plugins: [react(), { name: 'isolated-harness', configureServer(server) { server.middlewares.use((req, _res, next) => { if (req.headers.accept?.includes('text/html')) req.url = '/tests/ui/harness.html'; next(); }); } }], resolve: { alias: [
   { find: /^firebase\/firestore$/, replacement: resolve(root, 'tests/ui/firestoreMock.js') },
-  { find: /.*\/context\/AuthContext(?:\.jsx)?$/, replacement: resolve(root, 'tests/ui/authMock.jsx') },
+  { find: /^(?:.*\/context\/|\.\/)AuthContext(?:\.jsx)?$/, replacement: resolve(root, 'tests/ui/authMock.jsx') },
   { find: /.*\/config\/firebase(?:\.js)?$/, replacement: resolve(root, 'tests/ui/configMock.js') }
 ] }, server: { host: '127.0.0.1', port: 4175 }, appType: 'spa' });
 await server.listen();
@@ -184,6 +185,7 @@ try {
   await visible(page.getByRole('heading', { name: /Histórico|Historial/ }).first());
   await visible(page.getByText('Delivery and orders', { exact: true }));
   assert.equal(await page.getByText('Aula 1', { exact: true }).count(), 0);
+  await checkTaskReviews({ page, base, visible });
   for (const permission of ['default', 'denied', 'granted']) {
     const freshContext = await browser.newContext({ viewport: { width: 320, height: 740 } });
     const fresh = await freshContext.newPage();
@@ -208,5 +210,5 @@ try {
     await freshContext.close();
   }
   assert.deepEqual(errors, []);
-  console.log('UI: first-entry notification modal, persistence, EN/ES, permission states, home spacing, navigation, review, games, progress, 320–1440px and lesson agenda passed.');
+  console.log('UI: corrected tasks, live badges, seen revisions, EN/ES links, admin push retry, first-entry modal, navigation, 320–1440px and lesson agenda passed.');
 } catch (err) { console.error('Page errors:', errors); console.error('Overflow:', await page.evaluate(() => [...document.querySelectorAll('body *')].filter(e => e.getBoundingClientRect().right > innerWidth + 1).map(e => [e.tagName, e.className, Math.round(e.getBoundingClientRect().right)]).slice(0, 25))); console.error((await page.locator('body').innerText()).slice(0, 3500)); throw err; } finally { await browser.close(); await server.close(); }

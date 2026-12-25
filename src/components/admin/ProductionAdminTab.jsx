@@ -1,27 +1,27 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { collection, getDocs, doc, updateDoc } from 'firebase/firestore';
 import { auth, db } from '../../config/firebase';
 import { TASK_TYPES, RUBRIC, RUBRIC_LEVELS } from '../../data/production';
 import { inCourse } from '../../data/courses';
+import { taskReviewVersion } from '../../data/taskReviews';
 
-// Avisa o aluno por push que a correção saiu. Não bloqueia a correção se falhar.
-const notifyStudent = async (studentId, weekTitle) => {
-  try {
-    const idToken = await auth.currentUser.getIdToken();
-    await fetch('/api/send-notification', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
-      body: JSON.stringify({
-        studentId,
-        title: '✨ Sua tarefa foi corrigida!',
-        body: weekTitle ? `Veja o feedback da teacher em "${weekTitle}".` : 'Veja o feedback da teacher.'
-      })
-    });
-  } catch (err) { console.error('Push não enviado:', err); }
+// The correction remains saved and visible in Progress even if push delivery fails.
+const notifyStudent = async (submissionId, revision) => {
+  const idToken = await auth.currentUser.getIdToken();
+  const response = await fetch('/api/send-notification', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
+    body: JSON.stringify({ type: 'task_review', submissionId, revision })
+  });
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error || 'Falha no envio');
+  return result;
 };
 
 export default function ProductionAdminTab({ setLoading, adminCourse }) {
   const [submissions, setSubmissions] = useState([]);
+  const saveLock = useRef(false);
+  const [saving, setSaving] = useState(false);
+  const [notice, setNotice] = useState(null);
   const [filter, setFilter] = useState('submitted');
   const [reviewing, setReviewing] = useState(null); // { id, ...submission, feedback }
 
@@ -40,27 +40,44 @@ export default function ProductionAdminTab({ setLoading, adminCourse }) {
   const reviewed = submissions.filter(s => s.status === 'reviewed').sort((a, b) => (b.reviewedAt || '').localeCompare(a.reviewedAt || ''));
   const list = filter === 'submitted' ? pending : reviewed;
 
-  const startReview = (s) => setReviewing({ ...s, feedback: s.feedback || { comment: '' } });
+  const startReview = (s) => { setNotice(null); setReviewing({ ...s, feedback: s.feedback || { comment: '' } }); };
 
   const setScore = (key, value) => {
     const current = reviewing.feedback[key];
     setReviewing({ ...reviewing, feedback: { ...reviewing.feedback, [key]: current === value ? null : value } });
   };
 
-  const handleSaveReview = async () => {
-    const isFirstReview = reviewing.status !== 'reviewed';
-    setLoading(true);
+  const deliverNotification = async (id, revision) => {
+    setNotice({ text: 'Correção salva no site. Enviando notificação…' });
     try {
-      const update = { status: 'reviewed', feedback: reviewing.feedback, reviewedAt: new Date().toISOString() };
-      await updateDoc(doc(db, 'submissions', reviewing.id), update);
-      if (isFirstReview) notifyStudent(reviewing.studentId, reviewing.weekTitle);
+      const result = await notifyStudent(id, revision);
+      const text = result.sent > 0 || result.reason === 'already_sent' ? 'Correção salva no site e notificação enviada.'
+        : result.reason === 'no_devices' ? 'Correção salva no site. O aluno ainda não tem aparelhos com notificações ativadas.'
+        : result.reason === 'sending' ? 'Correção salva no site. A notificação já está sendo enviada.'
+        : 'Correção salva no site, mas a notificação não chegou. Você pode tentar enviar novamente.';
+      setNotice({ text, ...(result.sent === 0 && (!result.reason || result.reason === 'sending') ? { retry: { id, revision } } : {}) });
+    } catch {
+      setNotice({ text: 'Correção salva no site, mas não foi possível enviar a notificação.', retry: { id, revision } });
+    }
+  };
+
+  const handleSaveReview = async () => {
+    if (saveLock.current || !reviewing) return;
+    if (!reviewing.feedback.comment?.trim() && !RUBRIC.some(r => reviewing.feedback[r.key])) {
+      setNotice({ text: 'Adicione um comentário ou avalie pelo menos um critério antes de enviar.' }); return;
+    }
+    saveLock.current = true; setSaving(true); setLoading(true); setNotice(null);
+    const id = reviewing.id;
+    const update = { status: 'reviewed', feedback: reviewing.feedback, reviewedAt: new Date().toISOString(), reviewRevision: crypto.randomUUID() };
+    try {
+      await updateDoc(doc(db, 'submissions', id), update);
       setReviewing(null);
       await fetchSubmissions();
+      await deliverNotification(id, taskReviewVersion(update));
     } catch (err) {
       console.error(err);
-      alert('Erro ao salvar a correção.');
-      setLoading(false);
-    }
+      setNotice({ text: 'Não foi possível salvar a correção. Tente novamente.' });
+    } finally { saveLock.current = false; setSaving(false); setLoading(false); }
   };
 
   const formatDate = (iso) => iso ? new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
@@ -68,6 +85,7 @@ export default function ProductionAdminTab({ setLoading, adminCourse }) {
   return (
     <section>
       <h2>Correções</h2>
+      {notice && <div role="status" style={{ padding: 14, marginBottom: 18, border: '1px solid var(--line)', borderRadius: 12, color: 'var(--text)' }}>{notice.text}{notice.retry && <button type="button" disabled={saving} onClick={async () => { setSaving(true); await deliverNotification(notice.retry.id, notice.retry.revision); setSaving(false); }} style={{ marginLeft: 10 }}>Reenviar notificação</button>}</div>}
 
       <div style={{ display: 'flex', gap: 10, marginBottom: 20 }}>
         {[['submitted', `Pendentes (${pending.length})`], ['reviewed', `Corrigidas (${reviewed.length})`]].map(([value, label]) => (
@@ -88,7 +106,7 @@ export default function ProductionAdminTab({ setLoading, adminCourse }) {
                 <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--muted)' }}>{s.weekTitle} · {TASK_TYPES[s.type]} · enviado {formatDate(s.submittedAt)}</p>
               </div>
               {reviewing?.id !== s.id && (
-                <button onClick={() => startReview(s)} style={{ padding: '8px 16px', background: 'var(--plum)', color: '#fff', border: 'none', borderRadius: 8, fontWeight: 'bold', cursor: 'pointer' }}>
+                <button onClick={() => startReview(s)} disabled={saving} style={{ padding: '8px 16px', background: 'var(--plum)', color: '#fff', border: 'none', borderRadius: 8, fontWeight: 'bold', cursor: 'pointer' }}>
                   {s.status === 'reviewed' ? 'Editar correção' : 'Corrigir'}
                 </button>
               )}
@@ -115,8 +133,8 @@ export default function ProductionAdminTab({ setLoading, adminCourse }) {
                 <p style={{ margin: 0, fontSize: '0.75rem', color: 'var(--muted)' }}>Clique de novo para desmarcar um critério que não se aplica.</p>
                 <textarea value={reviewing.feedback.comment || ''} onChange={e => setReviewing({ ...reviewing, feedback: { ...reviewing.feedback, comment: e.target.value } })} rows="5" placeholder="Comentário e correções para o aluno..." style={{ width: '100%', padding: 10, borderRadius: 8, border: '1px solid var(--line)', background: 'var(--bg)', color: 'var(--text)' }} />
                 <div style={{ display: 'flex', gap: 10 }}>
-                  <button onClick={handleSaveReview} style={{ padding: '10px 20px', background: 'var(--purple)', color: '#fff', border: 'none', borderRadius: 8, fontWeight: 'bold', cursor: 'pointer' }}>Enviar correção</button>
-                  <button onClick={() => setReviewing(null)} style={{ padding: '10px 20px', background: 'transparent', border: '1px solid var(--line)', color: 'var(--text)', borderRadius: 8, cursor: 'pointer' }}>Cancelar</button>
+                  <button onClick={handleSaveReview} disabled={saving} style={{ padding: '10px 20px', background: 'var(--purple)', color: '#fff', border: 'none', borderRadius: 8, fontWeight: 'bold', cursor: 'pointer' }}>Enviar correção</button>
+                  <button onClick={() => setReviewing(null)} disabled={saving} style={{ padding: '10px 20px', background: 'transparent', border: '1px solid var(--line)', color: 'var(--text)', borderRadius: 8, cursor: 'pointer' }}>Cancelar</button>
                 </div>
               </div>
             )}

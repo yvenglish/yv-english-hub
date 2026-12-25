@@ -38,10 +38,10 @@ export const sendPushes = async (targets) => {
   const result = await getMessaging().sendEach(messages.map(({ target, token }) => ({
     token,
     notification: { title: target.title, body: target.body },
-    data: { title: target.title, body: target.body, link: APP_URL },
+    data: { title: target.title, body: target.body, link: target.link || APP_URL },
     webpush: {
       notification: { icon: `${APP_URL}/logo.png` },
-      fcmOptions: { link: APP_URL }
+      fcmOptions: { link: target.link || APP_URL }
     }
   })));
 

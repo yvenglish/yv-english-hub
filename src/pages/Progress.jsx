@@ -10,6 +10,7 @@ import { inCourse } from '../data/courses';
 import { fetchByIds } from '../services/firestoreHelpers';
 import ProgressGoals from '../components/progress/ProgressGoals';
 import ProgressWordDialog from '../components/progress/ProgressWordDialog';
+import CorrectedTasks from '../components/progress/CorrectedTasks';
 import '../components/schedule/schedule.css';
 
 export default function Progress() {
@@ -45,6 +46,7 @@ export default function Progress() {
   const owned = new Set(userData?.badges || []);
   return <main className="hub-page">
     <p className="eyebrow">{es ? 'Tu evolución' : 'Sua evolução'}</p><h1>{es ? 'Progreso' : 'Progress'}</h1>
+    <CorrectedTasks />
     <h2>{es ? 'En este idioma' : 'Neste idioma'}</h2>
     {error ? <p role="alert">{es ? 'No se pudo cargar tu progreso.' : 'Não foi possível carregar seu progresso.'}<button onClick={() => setRetry(n => n + 1)}>{es ? 'Reintentar' : 'Tentar novamente'}</button></p> : !stats ? <p>{es ? 'Cargando…' : 'Carregando…'}</p> : <div className="progress-grid">
       {[[stats.weeks, es ? 'materiales de clase' : 'materiais de aula', null], [stats.words, es ? 'palabras estudiadas' : 'palavras estudadas', 'studied'], [stats.mastered, es ? 'palabras consolidadas' : 'palavras consolidadas', 'mastered'], [stats.daily, es ? 'actividades Daily completadas' : 'atividades Daily concluídas', null]].map(([value, label, view]) => view ? (

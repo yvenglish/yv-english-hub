@@ -12,10 +12,14 @@ import { STREAK_GOALS } from '../../data/srs';
 import { UI_TEXTS } from '../../data/uiTexts';
 import { getEpisodes } from '../../services/libraryCache';
 import LevelPill from '../xp/LevelPill';
+import { useTaskReviews } from '../../context/useTaskReviews';
 
 export default function Navbar() {
   const { currentUser, userData, logout, setStreakGoal, userCourses, activeCourse, setActiveCourse } = useAuth();
   const h = UI_TEXTS[activeCourse];
+  const { unreadCount } = useTaskReviews();
+  const correctionLabel = activeCourse === 'es' ? `${unreadCount} ${unreadCount === 1 ? 'corrección sin ver' : 'correcciones sin ver'}` : `${unreadCount} ${unreadCount === 1 ? 'correção não vista' : 'correções não vistas'}`;
+  const correctionCount = unreadCount > 0 && <span className="nav-review-count" aria-hidden="true">{unreadCount > 99 ? '99+' : unreadCount}</span>;
   const { theme, toggleTheme } = useTheme();
   const navigate = useNavigate();
   const [showMenu, setShowMenu] = useState(false);
@@ -158,7 +162,7 @@ export default function Navbar() {
         <div className="nav-links">
           {[
             ['/', h.bottomHome], ['/review', h.bottomReview], ['/flashcards', h.bottomGames], ['/library', h.bottomLibrary], ['/progress', h.bottomProgress]
-          ].map(([to, label]) => <NavLink key={to} to={to} end={to === '/'} className={({ isActive }) => `desktop-nav-link${isActive ? ' active' : ''}`}>{label}</NavLink>)}
+          ].map(([to, label]) => <NavLink key={to} to={to} end={to === '/'} aria-label={to === '/progress' && unreadCount ? `${label}, ${correctionLabel}` : undefined} className={({ isActive }) => `desktop-nav-link${isActive ? ' active' : ''}`}>{label}{to === '/progress' && correctionCount}</NavLink>)}
         </div>
       </div>
 
@@ -433,9 +437,10 @@ export default function Navbar() {
           { to: '/progress', label: h.bottomProgress, Icon: TrendingUp },
         ].map(({ to, label, Icon }) => (
           <NavLink key={to} to={to} end={to === '/'}
+            aria-label={to === '/progress' && unreadCount ? `${label}, ${correctionLabel}` : undefined}
             className={({ isActive }) => `mobile-tab${isActive ? ' is-active' : ''}`}
             onClick={() => { setShowMenu(false); setIsDropdownOpen(false); }}>
-            <Icon size={22} strokeWidth={1.8} aria-hidden="true" />
+            <span className="nav-progress-icon"><Icon size={22} strokeWidth={1.8} aria-hidden="true" />{to === '/progress' && correctionCount}</span>
             <span>{label}</span>
           </NavLink>
         ))}

@@ -1,5 +1,5 @@
 import React, { Suspense, useState, useEffect } from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from './context/AuthContext';
 import InstallPrompt from './components/InstallPrompt';
 import BadgeToast from './components/BadgeToast';
@@ -24,8 +24,9 @@ const Journey = React.lazy(() => import('./pages/Journey'));
 
 function PrivateRoute({ children, requireMaster }) {
   const { currentUser, userData } = useAuth();
+  const location = useLocation();
   
-  if (!currentUser) return <Navigate to="/login" />;
+  if (!currentUser) return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
   if (requireMaster && userData?.role !== 'master') return <Navigate to="/" />;
   if (!requireMaster && userData?.role === 'master') return <Navigate to="/admin" />;
   

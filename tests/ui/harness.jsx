@@ -10,6 +10,7 @@ import Flashcards from '../../src/pages/Flashcards';
 import Progress from '../../src/pages/Progress';
 import History from '../../src/pages/History';
 import AdminSchedule from '../../src/components/schedule/AdminSchedule';
+import ProductionAdminTab from '../../src/components/admin/ProductionAdminTab';
 import { students } from './firestoreMock';
 import '../../src/index.css';
 function Admin() {
@@ -19,5 +20,6 @@ function Admin() {
 }
 createRoot(document.getElementById('root')).render(<AuthProvider><ThemeProvider><BrowserRouter><Routes>
   <Route path="/admin-check" element={<Admin />} />
+  <Route path="/correction-admin-check" element={<ProductionAdminTab setLoading={() => {}} adminCourse="en" />} />
   <Route element={<StudentLayout />}><Route path="/" element={<StudentHub key="home" />} /><Route path="/review" element={<StudentHub key="review" section="review" />} /><Route path="/flashcards" element={<Flashcards />} /><Route path="/progress" element={<Progress />} /><Route path="/history" element={<History />} /><Route path="/library" element={<div className="hub-page">Library</div>} /><Route path="/account" element={<div>Account</div>} /></Route>
 </Routes></BrowserRouter></ThemeProvider></AuthProvider>);

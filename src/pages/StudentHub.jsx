@@ -306,7 +306,7 @@ export default function StudentHub({ section = 'home' }) {
   };
 
 
-  const hasPendingTask = week => week.task && !['submitted', 'corrected'].includes(submissions[week.id]?.status);
+  const hasPendingTask = week => week.task && !['submitted', 'reviewed', 'corrected'].includes(submissions[week.id]?.status);
   const olderTasks = weeks.slice(0, -3).filter(hasPendingTask);
   const dailyPanel = (
         <section id="daily-panel" className="review-daily-panel">

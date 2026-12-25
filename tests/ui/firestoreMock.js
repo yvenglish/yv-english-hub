@@ -54,7 +54,7 @@ export const deleteDoc = async ref => { data.delete(ref.path); notify(); };
 export const onSnapshot = (ref, callback) => { const update = () => (ref.path.split('/').length % 2 ? getDocs(ref) : getDoc(ref)).then(callback); watchers.add(update); update(); return () => watchers.delete(update); };
 export const runTransaction = async (_db, callback) => {
   const writes = [];
-  const value = await callback({ get: getDoc, set: (ref, payload) => writes.push([ref.path, structuredClone(payload)]) });
+  const value = await callback({ get: getDoc, set: (ref, payload, options) => writes.push([ref.path, options?.merge ? { ...data.get(ref.path), ...structuredClone(payload) } : structuredClone(payload)]) });
   if (window.mock.failNextCommit) { window.mock.failNextCommit = false; throw new Error('Falha simulada de conexão'); }
   writes.forEach(([key, payload]) => data.set(key, payload)); notify(); return value;
 };

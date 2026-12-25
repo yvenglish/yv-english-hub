@@ -61,10 +61,14 @@ export const listenForegroundMessages = async () => {
   return onMessage(messaging, async (payload) => {
     const title = payload.notification?.title || payload.data?.title || 'YV Language Club';
     const body = payload.notification?.body || payload.data?.body || '';
+    const link = payload.data?.link || '/';
     try {
       const registration = await navigator.serviceWorker.getRegistration('/firebase-cloud-messaging-push-scope');
-      if (registration) registration.showNotification(title, { body, icon: '/logo.png', data: { link: '/' } });
-      else new Notification(title, { body, icon: '/logo.png' });
+      if (registration) await registration.showNotification(title, { body, icon: '/logo.png', data: { link } });
+      else {
+        const notification = new Notification(title, { body, icon: '/logo.png' });
+        notification.onclick = () => { const url = new URL(link, location.origin); if (url.origin === location.origin) location.assign(url.href); };
+      }
     } catch (err) { console.warn("Não foi possível mostrar a notificação:", err); }
   });
 };
