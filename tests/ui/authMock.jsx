@@ -4,7 +4,7 @@ import { COURSES } from '../../src/data/courses';
 import { doc, getDocs, collection, setDoc } from './firestoreMock';
 const Context = createContext(null);
 export function AuthProvider({ children }) {
-  const [activeCourse, changeCourse] = useState('en');
+  const [activeCourse, changeCourse] = useState(() => window.testInitialCourse || 'en');
   const [plan, changePlan] = useState('Fluency');
   const [goal, setGoal] = useState(3);
   const user = window.mock.data.get('users/u1');

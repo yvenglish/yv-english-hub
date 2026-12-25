@@ -14,21 +14,39 @@ const browser = await chromium.launch({ ...(process.env.CHROMIUM_PATH ? { execut
 const errors = [];
 const context = await browser.newContext({ viewport: { width: 390, height: 844 }, timezoneId: 'America/Sao_Paulo' });
 const page = await context.newPage();
+await page.addInitScript(() => {
+  Object.defineProperty(Notification, 'permission', { configurable: true, get: () => 'default' });
+  Notification.requestPermission = async () => { window.notificationPermissionRequests = (window.notificationPermissionRequests || 0) + 1; return 'granted'; };
+});
 page.on('pageerror', err => errors.push(err.message));
 await page.clock.install({ time: new Date('2026-12-24T22:30:00Z') });
-await page.route('https://firestore.googleapis.com/**', route => route.fulfill({ contentType: 'application/json', body: '{"documents":[]}' }));
+await page.route('https://firestore.googleapis.com/**', route => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ documents: ['en', 'es'].map(language => ({ name: `articles/${language}`, fields: { title: { stringValue: `News fixture ${language}` }, language: { stringValue: language }, publishDate: { stringValue: '2026-12-24' } } })) }) }));
 await page.route('https://**', route => route.request().url().includes('firestore.googleapis.com') ? route.fallback() : route.abort());
 const base = 'http://127.0.0.1:4175';
 const visible = async locator => { await locator.waitFor({ state: 'visible', timeout: 10000 }); assert.equal(await locator.isVisible(), true); };
 try {
   await page.goto(base);
+  await visible(page.getByRole('dialog', { name: 'Um lembrete para estudar?', exact: true }));
+  assert.equal(await page.evaluate(() => window.notificationPermissionRequests || 0), 0, 'Native permission must only be requested after an explicit click');
+  await page.screenshot({ path: '/tmp/hub-notification-modal.png' });
+  await page.getByRole('button', { name: 'Ativar notificações', exact: true }).click();
+  await visible(page.getByRole('alert').filter({ hasText: 'Não foi possível ativar as notificações.' }));
+  assert.equal(await page.evaluate(() => window.notificationPermissionRequests), 1);
+  await page.getByRole('button', { name: 'Agora não', exact: true }).click();
+  assert.equal(await page.getByRole('dialog').count(), 0);
+  assert.equal(await page.evaluate(() => localStorage.getItem('yv_notification_prompt_seen_u1')), '1');
+  await page.reload();
   await visible(page.getByText('Próxima aula', { exact: true }));
+  assert.equal(await page.getByRole('dialog').count(), 0, 'Dismissed prompt must stay dismissed after reload');
   await visible(page.getByRole('link', { name: 'Entrar na aula', exact: true }));
   await visible(page.getByText('7 palavras para hoje', { exact: true }));
   assert.equal(await page.locator('[data-checklist-item="daily"]').getAttribute('data-completed'), 'false');
   assert.equal(await page.locator('[data-checklist-item="review"]').getAttribute('data-completed'), 'false');
 
   await page.screenshot({ path: '/tmp/hub-home-mobile.png', fullPage: true });
+  await visible(page.getByText('News fixture en', { exact: true }));
+  const gaps = await page.locator('.home-content').evaluate(main => [...main.children].filter(el => getComputedStyle(el).display !== 'none').slice(0, 5).map((el, i, blocks) => i ? Math.round(el.getBoundingClientRect().top - blocks[i - 1].getBoundingClientRect().bottom) : 0).slice(1));
+  assert.deepEqual(gaps, [24, 24, 40, 24], 'Home blocks should have consistent spacing, with extra room before news');
   assert.deepEqual(await page.locator('.mobile-bottom-nav .mobile-tab').allTextContents(), ['Home', 'Review', 'Games', 'Library', 'Progress']);
   assert.equal(await page.locator('.home-news-shortcut .feature-card').count(), 1);
   await page.getByRole('navigation', { name: 'Navegação principal' }).getByRole('link', { name: 'Review', exact: true }).click();
@@ -86,6 +104,7 @@ try {
   await page.getByRole('dialog').getByRole('button', { name: 'ES', exact: true }).click();
   assert.deepEqual(await page.locator('.mobile-bottom-nav .mobile-tab').allTextContents(), ['Inicio', 'Repaso', 'Juegos', 'Biblioteca', 'Progreso']);
   await visible(page.getByRole('button', { name: 'Cambiar meta', exact: true }));
+  assert.equal(await page.getByRole('dialog').count(), 0, 'Course changes must not repeat the notification prompt');
   await page.getByRole('button', { name: 'Cambiar meta', exact: true }).click();
   await visible(page.getByRole('button', { name: 'Guardar meta', exact: true }));
   await page.getByRole('button', { name: 'Cancelar', exact: true }).click();
@@ -165,6 +184,29 @@ try {
   await visible(page.getByRole('heading', { name: /Histórico|Historial/ }).first());
   await visible(page.getByText('Delivery and orders', { exact: true }));
   assert.equal(await page.getByText('Aula 1', { exact: true }).count(), 0);
+  for (const permission of ['default', 'denied', 'granted']) {
+    const freshContext = await browser.newContext({ viewport: { width: 320, height: 740 } });
+    const fresh = await freshContext.newPage();
+    fresh.on('pageerror', err => errors.push(err.message));
+    await fresh.addInitScript(permission => {
+      window.testInitialCourse = 'es';
+      Object.defineProperty(Notification, 'permission', { configurable: true, get: () => permission });
+    }, permission);
+    await fresh.route('https://**', route => route.abort());
+    await fresh.goto(base);
+    await visible(fresh.locator('[data-checklist-item="daily"]'));
+    if (permission === 'default') {
+      await visible(fresh.getByRole('dialog', { name: '¿Un recordatorio para estudiar?', exact: true }));
+      await visible(fresh.getByRole('button', { name: 'Activar notificaciones', exact: true }));
+      assert.equal(await fresh.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
+      await fresh.keyboard.press('Escape');
+      assert.equal(await fresh.getByRole('dialog').count(), 0);
+      await fresh.reload();
+      await visible(fresh.locator('[data-checklist-item="daily"]'));
+    }
+    assert.equal(await fresh.getByRole('dialog').count(), 0, `No repeated or unnecessary prompt for ${permission} permission`);
+    await freshContext.close();
+  }
   assert.deepEqual(errors, []);
-  console.log('UI: navigation, review, games, progress, EN/ES, 320–1440px, quick record and per-occurrence reschedule passed.');
+  console.log('UI: first-entry notification modal, persistence, EN/ES, permission states, home spacing, navigation, review, games, progress, 320–1440px and lesson agenda passed.');
 } catch (err) { console.error('Page errors:', errors); console.error('Overflow:', await page.evaluate(() => [...document.querySelectorAll('body *')].filter(e => e.getBoundingClientRect().right > innerWidth + 1).map(e => [e.tagName, e.className, Math.round(e.getBoundingClientRect().right)]).slice(0, 25))); console.error((await page.locator('body').innerText()).slice(0, 3500)); throw err; } finally { await browser.close(); await server.close(); }

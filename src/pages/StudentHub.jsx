@@ -1,3 +1,4 @@
+import '../components/home/homeLayout.css';
 import '../components/home/studentWelcome.css';
 import Flashcards from './Flashcards';
 import NextLessonCard from '../components/schedule/NextLessonCard';
@@ -7,7 +8,6 @@ import { useAuth } from '../context/AuthContext';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { db } from '../config/firebase';
 import { collection, query, where, getDocs, doc, setDoc } from 'firebase/firestore';
-import { requestNotificationPermission } from '../services/notificationService';
 import WeekTask from '../components/production/WeekTask';
 import HomeFeed from '../components/home/HomeFeed';
 import HomeTodayChecklist from '../components/home/HomeTodayChecklist';
@@ -61,9 +61,6 @@ export default function StudentHub({ section = 'home' }) {
   const [activeTranslation, setActiveTranslation] = useState(null);
   const [wordTapError, setWordTapError] = useState(null);
 
-  // Notification State
-  const [showNotificationBanner, setShowNotificationBanner] = useState(false);
-
   // Video Modal State
   const [activeVideoUrl, setActiveVideoUrl] = useState(null);
   const [streakGoalAchieved, setStreakGoalAchieved] = useState(false);
@@ -84,14 +81,9 @@ export default function StudentHub({ section = 'home' }) {
 
   useEffect(() => {
     if (currentUser && userData && initializedRef.current !== activeCourse) {
-      const isFirstLoad = initializedRef.current === null;
       initializedRef.current = activeCourse;
       fetchWeeks();
       fetchExtraContents();
-
-      if (isFirstLoad && 'Notification' in window && Notification.permission === 'default' && userData?.plan !== 'Foundation') {
-         setShowNotificationBanner(true);
-      }
     }
   }, [currentUser, userData, activeCourse]);
 
@@ -122,16 +114,6 @@ export default function StudentHub({ section = 'home' }) {
       setLocalCompletedExtras(userData.completedExtraContents);
     }
   }, [userData]);
-
-  const handleEnableNotifications = async () => {
-    const success = await requestNotificationPermission(currentUser.uid);
-    if (success) {
-      setShowNotificationBanner(false);
-      alert('Notificações ativadas com sucesso!');
-    } else {
-      alert('Não foi possível ativar as notificações.');
-    }
-  };
 
   // Read location state for global search selection
   useEffect(() => {
@@ -467,7 +449,7 @@ export default function StudentHub({ section = 'home' }) {
         </header>
       )}
 
-      <main>
+      <main className={isReview ? undefined : 'home-content'}>
         {!isReview && <><JourneyCard /><NextLessonCard weeks={weeks} /></>}
         {isReview && <>
           <section id="review-vocabulary-panel"><Flashcards reviewOnly /></section>
@@ -520,7 +502,7 @@ export default function StudentHub({ section = 'home' }) {
         </>}
 
         {!isReview && <>
-        <section className="section-block" id="extraContentSection" style={{ marginTop: 40, borderTop: '1px solid var(--line)', paddingTop: 40 }}>
+        <section className="section-block" id="extraContentSection">
           <div className="section-heading">
             <p>{h.extraKicker}</p>
             <h2 style={{ fontSize: '1.4rem' }}>{h.extraTitle}</h2>
@@ -577,17 +559,6 @@ export default function StudentHub({ section = 'home' }) {
         </section>
 
         </>}
-        {showNotificationBanner && (
-          <div style={{ background: 'rgba(138, 124, 255, 0.15)', border: '1px solid var(--purple)', borderRadius: 16, padding: '16px 24px', marginBottom: 30, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 15 }}>
-            <div>
-              <h4 style={{ margin: '0 0 5px 0', color: '#fff', fontSize: '1rem' }}>{h.reminderTitle}</h4>
-              <p style={{ margin: 0, color: 'var(--muted)', fontSize: '0.85rem' }}>{h.reminderText}</p>
-            </div>
-            <button onClick={handleEnableNotifications} style={{ background: 'var(--purple)', color: '#fff', border: 'none', padding: '10px 20px', borderRadius: 99, fontWeight: 'bold', cursor: 'pointer' }}>
-              {h.enableAlerts}
-            </button>
-          </div>
-        )}
       </main>
 
       {showUpgradeModal && (
