@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Check, LockKeyhole, BookOpenText, RotateCcw, Flame, ArrowUpRight } from 'lucide-react';
+import { Check, LockKeyhole, ArrowUpRight } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { UI_TEXTS } from '../../data/uiTexts';
 import { getSavedDailyWords } from '../../data/dailyVocabulary';
@@ -40,15 +40,15 @@ export default function HomeTodayChecklist({ day, dailyAvailable, dailyAssignmen
   const dailyStatus = locked ? h.todayDailyLocked : dailyFetching ? loadingText : dailyError ? h.dailyRetry : dailyDone ? doneText : dailyAssignment ? (es ? 'Para hoy' : 'Para fazer hoje') : dailyAvailable ? (es ? 'Texto disponible' : 'Texto disponível') : (es ? 'Sin texto nuevo hoy' : 'Sem novo texto hoje');
   const reviewStatus = reviewError ? h.dailyRetry : reviewDone ? (reviewBatchesToday > 0 ? doneText : es ? 'Al día' : 'Em dia') : count == null ? loadingText : es ? `${Math.min(count, REVIEW_BATCH_SIZE)} palabras para hoy` : `${Math.min(count, REVIEW_BATCH_SIZE)} palavras para hoje`;
   const items = [
-    { key: 'daily', label: h.todayDaily, status: dailyStatus, done: dailyDone, locked, Icon: BookOpenText, focus: 'daily-panel' },
-    { key: 'review', label: h.todayReview, status: reviewStatus, done: reviewDone, Icon: RotateCcw, focus: 'review-vocabulary-panel' }
+    { key: 'daily', label: h.todayDaily, status: dailyStatus, done: dailyDone, locked, emoji: '📌', focus: 'daily-panel' },
+    { key: 'review', label: h.todayReview, status: reviewStatus, done: reviewDone, emoji: '🔥', focus: 'review-vocabulary-panel' }
   ];
   return <aside className="home-today-checklist" aria-label={h.todayKicker}>
     <div className="home-today-heading"><p>{h.todayKicker}</p><span>{Number(dailyDone) + Number(reviewDone)} / {locked ? 1 : 2}</span></div>
-    <div className="home-today-items">{items.map(({ key, label, status, done, locked: isLocked, Icon, focus }) => <button key={key} type="button" data-checklist-item={key} data-completed={done ? 'true' : 'false'} className={`home-today-item${done ? ' is-done' : ''}`} onClick={() => navigate('/review', { state: { focus } })}>
-      <Icon className="home-today-icon" size={20} strokeWidth={1.7} aria-hidden="true" /><span className="home-today-copy"><strong>{label}</strong><small>{status}</small></span>
+    <div className="home-today-items">{items.map(({ key, label, status, done, locked: isLocked, emoji, focus }) => <button key={key} type="button" data-checklist-item={key} data-completed={done ? 'true' : 'false'} className={`home-today-item${done ? ' is-done' : ''}`} onClick={() => navigate('/review', { state: { focus } })}>
+      <span className="home-today-icon" aria-hidden="true">{emoji}</span><span className="home-today-copy"><strong>{label}</strong><small>{status}</small></span>
       <span className={`home-today-check${done ? ' is-checked' : ''}`} aria-hidden="true">{isLocked ? <LockKeyhole size={14} /> : done ? <Check size={17} strokeWidth={2.5} /> : null}</span>
     </button>)}</div>
-    <button className="home-today-streak" type="button" onClick={() => navigate('/progress')}><span><Flame size={19} aria-hidden="true" />{h.todayStreak}</span><strong>{h.todayStreakDays(userData?.currentStreak || 0)}</strong><ArrowUpRight size={14} aria-hidden="true" /></button>
+    <button className="home-today-streak" type="button" onClick={() => navigate('/progress')}><span><span className="home-today-icon" aria-hidden="true">⚡</span>{h.todayStreak}</span><strong>{h.todayStreakDays(userData?.currentStreak || 0)}</strong><ArrowUpRight size={14} aria-hidden="true" /></button>
   </aside>;
 }
