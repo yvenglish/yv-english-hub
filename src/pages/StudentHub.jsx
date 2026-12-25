@@ -450,7 +450,7 @@ export default function StudentHub({ section = 'home' }) {
       )}
 
       <main className={isReview ? undefined : 'home-content'}>
-        {!isReview && <><JourneyCard /><NextLessonCard weeks={weeks} /></>}
+        {!isReview && <><NextLessonCard weeks={weeks} /><JourneyCard /></>}
         {isReview && <>
           <section id="review-vocabulary-panel"><Flashcards reviewOnly /></section>
           {planName === 'Foundation' ? <button className="feature-card" onClick={handleDailyClick}><strong>{h.dailyTitle}</strong><small>{activeCourse === 'es' ? 'El Daily está disponible en los planes Fluency y Performance.' : 'O Daily está disponível nos planos Fluency e Performance.'}</small></button> : dailyPanel}
