@@ -5,6 +5,7 @@ import './index.css'
 import { AuthProvider } from './context/AuthContext'
 import { ThemeProvider } from './context/ThemeContext'
 import { registerSW } from 'virtual:pwa-register'
+import { startPwaUpdates } from './services/pwaUpdates'
 
 console.log('YV Language Club - v1.1.0');
 
@@ -18,22 +19,12 @@ window.addEventListener('vite:preloadError', (event) => {
   window.location.reload();
 });
 
-// Auto update service worker immediately when a new version is detected
-const updateSW = registerSW({
-  onNeedRefresh() {
-    updateSW(true)
-  },
-  onOfflineReady() {}
-})
-
-// Força o reload da página assim que o novo service worker assumir o controle
 if ('serviceWorker' in navigator) {
-  let reloading = false;
-  navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (!reloading) {
-      reloading = true;
-      window.location.reload();
-    }
+  const updates = startPwaUpdates();
+  registerSW({
+    immediate: true,
+    onRegisteredSW: (_url, registration) => updates.registered(registration),
+    onNeedReload: () => updates.requestReload()
   });
 }
 ReactDOM.createRoot(document.getElementById('root')).render(

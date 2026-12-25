@@ -12,6 +12,8 @@ export default function EpisodePlayer({ episode, onBack, isFavorite, isCompleted
   const stored = getLibrarySubmission(userData, activeCourse, episode.id);
   const [answers, setAnswers] = useState(() => restoreLibraryAnswers(episode.questions, stored));
   const [submission, setSubmission] = useState(stored);
+  const savedAnswers = restoreLibraryAnswers(episode.questions, submission);
+  const unsavedAnswers = Object.entries(answers).some(([key, value]) => value !== (savedAnswers[key] || ''));
   const [sending, setSending] = useState(false);
   const [saveError, setSaveError] = useState('');
   const sendingRef = useRef(false);
@@ -81,7 +83,7 @@ export default function EpisodePlayer({ episode, onBack, isFavorite, isCompleted
 
 
   return (
-    <div style={{ maxWidth: 1100, margin: '0 auto', width: '100%', padding: '40px 20px', fontFamily: '"Inter", sans-serif' }}>
+    <div data-pwa-busy={unsavedAnswers || sending ? 'true' : undefined} style={{ maxWidth: 1100, margin: '0 auto', width: '100%', padding: '40px 20px', fontFamily: '"Inter", sans-serif' }}>
       
       {showGoalModal && (
         <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(20, 10, 20, 0.85)', backdropFilter: 'blur(12px)', zIndex: 2000, display: 'flex', justifyContent: 'center', alignItems: 'center', padding: 20 }}>
