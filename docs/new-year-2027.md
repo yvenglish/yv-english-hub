@@ -1,0 +1,9 @@
+# Requested New Year greeting
+
+The teacher requested one New Year notification for all students on January 1, 2027. The fixed PT/ES copy is in `api/_lib/newYearGreeting.js`. Only active student accounts with registered notification devices are eligible; the software cannot enable a student's OS permission. Spanish-only students get Spanish; English/bilingual profiles get Portuguese. There is no recurring marketing campaign or public send endpoint.
+
+The existing private production `lesson-reminder` dispatcher invokes the greeting before its usual scan. The send window is January 1 in São Paulo, ending at 2027-01-02T03:00:00Z. Outside that window the helper returns before accessing Firestore. Ordinary HTTP requests and preview builds cannot enter this private dispatcher. No new schedule, credential or admin screen is introduced.
+
+Private per-student transaction receipts in `notification_campaign_deliveries` deduplicate subsequent runs and the two Vercel projects sharing Firebase. A two-minute lease prevents overlapping sends. Fully failed attempts can retry within the window; once any device accepts a student's message, that student is not resent, including after partial device failure. A crash after FCM accepts a message but before the receipt commits can still cause an at-least-once retry; the fixed notification tag reduces duplicate visible cards. FCM acceptance is not a phone read receipt.
+
+`notification_campaigns/new-year-2027` stores the private aggregate result. The uncached GET-only `/api/new-year-status` returns only a fixed campaign name, state, booleans and timestamp, with no recipient information or counts. This permits checking dispatch without revealing tokens or opening a broadcast API. No client Firestore permissions are added. No lesson, calendar, progress or ordinary reminder behavior is changed.
