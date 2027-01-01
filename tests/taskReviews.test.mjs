@@ -7,6 +7,8 @@ const review = { id: 'w1', studentId: 'u1', course: 'en', status: 'reviewed', fe
 test('login returns to an internal correction link and rejects external destinations', () => {
   assert.equal(taskReviewLoginDestination('/progress?review=w1&course=es'), '/progress?review=w1&course=es');
   assert.equal(taskReviewLoginDestination('/?notice=lesson&course=es'), '/?notice=lesson&course=es');
+  assert.equal(taskReviewLoginDestination('/review?week=w1&course=es'), '/review?week=w1&course=es');
+  assert.equal(taskReviewLoginDestination('/review?notice=daily&course=en'), '/review?notice=daily&course=en');
   for (const value of [undefined, '//outside.example/progress', 'https://outside.example/progress', '/login', '/\\outside.example/progress']) assert.equal(taskReviewLoginDestination(value), '/');
 });
 test('only corrected tasks owned by the enrolled student appear, sorted by correction date', () => {

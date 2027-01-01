@@ -1,0 +1,19 @@
+# Student notifications
+
+The private Vercel `lesson-reminder` Schedule runs every 15 minutes in Production. It dispatches three isolated jobs, so an error in one does not prevent the other two from running. Preview schedules never send. The legacy twice-daily `crons` entries have been removed; `CRON_SECRET` is no longer a dependency of automatic reminders. The compatibility `/api/streak-reminder` route still requires a nonempty secret and shares the new daily receipts/window.
+
+| Event | Timing | Durable receipt |
+| --- | --- | --- |
+| Daily study reminder | First scheduler pass after 14:00 in the student's `notificationTimeZone`, falling back to their profile timezone and then São Paulo. Eligible only until 14:45 to tolerate schedule jitter/retries. | `daily_reminders/<student>_<local-date>` |
+| Class reminder | Existing window: 120–90 minutes before the effective start, respecting one-off reschedules, cancellations, recesses, enrollment and already recorded classes. | Existing `lesson_reminders` identity, unchanged |
+| Newly published class task | Immediate authenticated best effort after saving; the next scheduler pass retries the persisted outbox if needed. | `week_task_notifications/<hash of week + owner/course + task content>` |
+
+Daily copy is Portuguese for English/bilingual profiles and Spanish for Spanish-only profiles. Foundation students are invited to vocabulary review, without promising paid Daily access. Class/task copy follows the material's course. All recipients must be active students with saved push tokens; no web app can deliver a push to an installation where permission was never enabled. Multiple installed PWAs/browsers remain separate destinations.
+
+The task outbox is written atomically with the week in both the normal week editor and quick post-class record. Routine title/link edits do not enqueue another event. Removing a task cancels its queued alert; a changed prompt/type creates a new version. The server derives the recipient/course from the saved week and rechecks publication, ownership, enrollment and tokens inside a transaction. Old materials are not retroactively broadcast. Pending items expire after 48 hours; missing devices clear the queue without hiding the task in Review. Failed deliveries remain pending. A two-minute lease coordinates the immediate API, scheduled retries and both Vercel projects. Once any device has succeeded, that event is not resent to all devices; partial failures are counted in operational logs. This is duplicate suppression, not an exactly-once delivery guarantee across an FCM timeout.
+
+Notification data uses an internal path so a push from the other Vercel project opens the class/task in the user's own installed Hub origin. Login preserves the allowlisted Review/class links and the student's enrolled course is selected before opening the material. No credentials or Firebase rules are changed.
+
+`GET /api/notification-status` is a fixed read-only, uncached readiness projection: Firebase initialized, whether operational history is readable, and the last state/timestamps for each of the three jobs. It never returns credentials, messages, recipients, device tokens, counts or raw errors. A 200 is not a phone-delivery receipt, and a null job means no instrumented run has been observed. History is scoped by Vercel project ID (hostname fallback), because the repository has two Vercel projects with independent environment variables. Status collection writes are diagnostic only and cannot block sending.
+
+Receipt/outbox collections are server-only under the existing default-deny Firestore rules; only teachers can write weeks. Deployment requires the existing Firebase Admin service account in the scheduler project's Production environment. Reusing the one 15-minute schedule does not add another schedule, but daily checks, outbox scans and operational timestamps add Firestore reads/writes.

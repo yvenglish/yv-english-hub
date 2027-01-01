@@ -34,7 +34,7 @@ export async function checkTaskReviews({ page, base, visible }) {
   await visible(page.getByText('Feedback w3', { exact: true }));
   await page.waitForFunction(() => !document.querySelector('.mobile-bottom-nav .nav-review-count'));
   assert.equal(await page.evaluate(() => window.mock.data.get('users/u1').seenTaskReviews.w3), 'r1');
-  await page.getByRole('button', { name: '✕', exact: true }).click();
+  await page.getByRole('button', { name: 'Fechar aula', exact: true }).click();
   await page.evaluate(async () => { const task = window.mock.data.get('submissions/w2'); await window.mock.setDoc({ path: 'submissions/w2' }, { ...task, reviewRevision: 'r2', feedback: { comment: 'Updated feedback w2', grammar: 3 } }); });
   await visible(page.locator('.mobile-bottom-nav .nav-review-count').filter({ hasText: '1' }));
   await page.locator('.mobile-bottom-nav').getByRole('link', { name: /^Progress/ }).click();

@@ -54,7 +54,7 @@ export async function runLessonReminders({ db, sendPushes, userTokens, appUrl, n
   for (const lesson of due) {
     try {
       const result = await sendLessonReminder({ db, lesson, sendPushes, userTokens, appUrl, now });
-      if (result.sent > 0) { totals.notifiedLessons++; totals.sent += result.sent; }
+      if (result.sent > 0) { totals.notifiedLessons++; totals.sent += result.sent; if (result.failed) totals.failed++; }
       else if (result.reason) totals.skipped++; else totals.failed++;
     } catch { totals.failed++; }
   }

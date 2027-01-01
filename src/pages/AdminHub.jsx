@@ -3,7 +3,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import { db } from '../config/firebase';
-import { collection, getDocs, getDoc, query, where, doc, updateDoc, addDoc, deleteDoc, setDoc } from 'firebase/firestore';
+import { collection, getDocs, getDoc, query, where, doc, updateDoc, addDoc, deleteDoc, runTransaction } from 'firebase/firestore';
 import LibraryAdminTab from '../components/admin/LibraryAdminTab';
 import VoiceLabAdminTab from '../components/admin/VoiceLabAdminTab';
 import ExtraContentAdminTab from '../components/admin/ExtraContentAdminTab';
@@ -15,6 +15,8 @@ import GamesAdminTab from '../components/admin/GamesAdminTab';
 import LeadsAdminTab from '../components/admin/LeadsAdminTab';
 import JourneyAdmin from '../components/admin/JourneyAdmin';
 import { TASK_TYPES } from '../data/production';
+import { weekTaskNotificationPatch } from '../data/weekTasks';
+import { notifyWeekTaskPublished } from '../services/weekTaskNotification';
 import { COURSES, inCourse, getUserCourses } from '../data/courses';
 import { SUGGESTED_DECK_ICONS, getDeckIcon } from '../data/deckIcons';
 import { DAILY_LEVELS } from '../data/adaptiveDaily';
@@ -381,7 +383,14 @@ export default function AdminHub() {
           weekNumber: weekNumber,
           updatedAt: new Date().toISOString()
         };
-        await updateDoc(doc(db, 'weeks', editingWeek.id), payload);
+        const weekRef = doc(db, 'weeks', editingWeek.id);
+        await runTransaction(db, async tx => {
+          const saved = await tx.get(weekRef);
+          if (!saved.exists()) throw new Error('Esta semana foi removida. Recarregue a lista.');
+          const current = saved.data();
+          tx.set(weekRef, { ...current, ...payload, ...weekTaskNotificationPatch(current, { ...current, ...payload }, payload.updatedAt) });
+        });
+        if (payload.task) void notifyWeekTaskPublished(editingWeek.id);
       } else {
         for (const studentId of weekStudents) {
           const payload = {
@@ -395,7 +404,9 @@ export default function AdminHub() {
             weekNumber: weekNumber,
             updatedAt: new Date().toISOString()
           };
-          await addDoc(collection(db, 'weeks'), { ...payload, course: adminCourse, createdAt: new Date().toISOString() });
+          const material = { ...payload, course: adminCourse, createdAt: payload.updatedAt };
+          const saved = await addDoc(collection(db, 'weeks'), { ...material, ...weekTaskNotificationPatch(null, material, payload.updatedAt) });
+          if (payload.task) void notifyWeekTaskPublished(saved.id);
         }
       }
       setIsWeekModalOpen(false);

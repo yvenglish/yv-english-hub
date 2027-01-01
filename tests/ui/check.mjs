@@ -52,8 +52,15 @@ try {
 
   await page.screenshot({ path: '/tmp/hub-home-mobile.png', fullPage: true });
   await visible(page.getByText('News fixture en', { exact: true }));
-  const gaps = await page.locator('.home-content').evaluate(main => [...main.children].filter(el => getComputedStyle(el).display !== 'none').slice(0, 5).map((el, i, blocks) => i ? Math.round(el.getBoundingClientRect().top - blocks[i - 1].getBoundingClientRect().bottom) : 0).slice(1));
-  assert.deepEqual(gaps, [24, 24, 40, 24], 'Home blocks should have consistent spacing, with extra room before news');
+  const gaps = await page.locator('.home-content').evaluate(main => [...main.children].filter(el => getComputedStyle(el).display !== 'none').slice(0, 6).map((el, i, blocks) => i ? Math.round(el.getBoundingClientRect().top - blocks[i - 1].getBoundingClientRect().bottom) : 0).slice(1));
+  assert.deepEqual(gaps, [24, 24, 24, 40, 24], 'Home blocks should have consistent spacing, with extra room before news');
+  assert.equal(await page.locator('.latest-lesson').evaluate(card => Boolean(card.previousElementSibling.querySelector('.feed-scroll'))), true);
+  await visible(page.locator('.latest-lesson').getByText('Aula 4', { exact: true }));
+  await visible(page.locator('.latest-lesson').getByText('Tarefa enviada', { exact: true }));
+  await page.locator('.latest-lesson').getByRole('button', { name: 'Ver aula e tarefa', exact: true }).click();
+  await visible(page.getByRole('dialog', { name: 'Aula 4', exact: true }));
+  await visible(page.getByRole('dialog').getByText('Material preservado', { exact: true }));
+  await page.getByRole('button', { name: 'Fechar aula', exact: true }).click();
   assert.deepEqual(await page.locator('.mobile-bottom-nav .mobile-tab').allTextContents(), ['Home', 'Review', 'Games', 'Library', 'Progress']);
   assert.equal(await page.locator('.home-news-shortcut .feature-card').count(), 1);
   await page.getByRole('navigation', { name: 'Navegação principal' }).getByRole('link', { name: 'Review', exact: true }).click();
@@ -125,6 +132,8 @@ try {
   await page.locator('.mobile-bottom-nav').getByText('Inicio', { exact: true }).click();
   await visible(page.getByText('El Tiempo de Fluencia', { exact: true }));
   await visible(page.getByText('Noticias a tu nivel', { exact: true }));
+  await visible(page.locator('.latest-lesson').getByText('Tu última clase', { exact: true }));
+  await visible(page.locator('.latest-lesson').getByText('Pronombres', { exact: true }));
   await visible(page.getByText('Próxima clase', { exact: true }));
   await visible(page.locator('[data-checklist-item="review"]').getByText('Al día', { exact: true }));
   assert.equal(await page.locator('[data-checklist-item="review"]').getAttribute('data-completed'), 'true');
@@ -143,6 +152,15 @@ try {
     assert.equal(await page.locator('.mobile-bottom-nav').isVisible(), width <= 768);
   }
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${base}/review?week=wes&course=es`);
+  await visible(page.getByRole('dialog', { name: 'Pronombres', exact: true }));
+  await page.getByRole('button', { name: 'Cerrar clase', exact: true }).click();
+  assert.equal(await page.getByRole('dialog').count(), 0, 'Closing a notification-linked task must not reopen it');
+  await page.goto(`${base}/review?notice=daily&course=es`);
+  await visible(page.locator('.mobile-bottom-nav').getByText('Repaso', { exact: true }));
+  await page.getByRole('button', { name: 'Mi cuenta', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'EN', exact: true }).click();
+  assert.equal(await page.locator('.mobile-bottom-nav .mobile-tab').first().textContent(), 'Home', 'Consumed notification links must not lock the language selector');
   await page.goto(`${base}/admin-check`);
   await visible(page.getByText('Registros pendentes (1)', { exact: true }));
   await page.locator('.agenda-pending').getByRole('button', { name: 'Registrar aula', exact: true }).click();
@@ -150,15 +168,18 @@ try {
   await page.getByLabel('Tema da aula', { exact: true }).fill('Delivery and orders');
   await page.getByLabel('O que vimos na aula', { exact: true }).fill('Praticamos pedidos e problemas no delivery.');
   await page.getByLabel('Vocabulário e estruturas', { exact: true }).fill('missing, wrong order');
+  await page.getByLabel('Tarefa (opcional)', { exact: true }).fill('Write about a delivery problem.');
   await page.evaluate(() => { window.mock.failNextCommit = true; });
   await page.getByRole('button', { name: 'Salvar no histórico', exact: true }).click();
   await visible(page.getByText('Falha simulada de conexão', { exact: true }).last());
   assert.equal(await page.evaluate(() => window.mock.data.has('lesson_occurrences/s1_2026-12-22')), false);
   assert.equal(await page.evaluate(() => window.mock.data.get('weeks/w1').title), 'Aula 1');
+  assert.equal(await page.evaluate(() => window.mock.data.get('weeks/w1').taskNotificationPending), undefined, 'A failed save must not queue a notification');
   await page.getByRole('button', { name: 'Salvar no histórico', exact: true }).click();
   await visible(page.getByText('Registros pendentes (0)', { exact: true }));
   assert.equal(await page.evaluate(() => window.mock.data.get('weeks/w1').title), 'Delivery and orders');
   assert.equal(await page.evaluate(() => window.mock.data.get('weeks/w1').links.length), 1);
+  assert.equal(await page.evaluate(() => window.mock.data.get('weeks/w1').taskNotificationPending), true);
   assert.ok(await page.evaluate(() => window.mock.data.get('lesson_occurrences/s1_2026-12-22').recordedAt));
   await page.getByRole('button', { name: 'Editar / remarcar', exact: true }).nth(1).click();
   await page.getByLabel('Data', { exact: true }).fill('2026-12-25');

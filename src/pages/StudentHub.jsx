@@ -10,6 +10,7 @@ import { db } from '../config/firebase';
 import { collection, query, where, getDocs, doc, setDoc } from 'firebase/firestore';
 import WeekTask from '../components/production/WeekTask';
 import HomeFeed from '../components/home/HomeFeed';
+import LatestLessonCard from '../components/home/LatestLessonCard';
 import HomeTodayChecklist from '../components/home/HomeTodayChecklist';
 import JourneyCard from '../components/home/JourneyCard';
 import { inCourse } from '../data/courses';
@@ -24,10 +25,19 @@ export default function StudentHub({ section = 'home' }) {
   const isReview = section === 'review';
   const [submissions, setSubmissions] = useState({});
   const [weeksError, setWeeksError] = useState(false);
-  const { currentUser, userData, recordDailyCompletion, registerDailyWordTap, activeCourse, activeCourseInfo, toggleExtraCompleted } = useAuth();
+  const { currentUser, userData, recordDailyCompletion, registerDailyWordTap, activeCourse, activeCourseInfo, toggleExtraCompleted, userCourses, setActiveCourse } = useAuth();
   const h = UI_TEXTS[activeCourse];
   const navigate = useNavigate();
   const location = useLocation();
+  const noticeParams = new URLSearchParams(location.search);
+  const requestedWeek = noticeParams.get('week');
+  const requestedCourse = noticeParams.get('course');
+  const dailyNotice = noticeParams.get('notice') === 'daily';
+  useEffect(() => {
+    if (!isReview || !userCourses.includes(requestedCourse)) return;
+    if (requestedCourse !== activeCourse) setActiveCourse(requestedCourse);
+    else if (dailyNotice) navigate('/review', { replace: true });
+  }, [isReview, requestedCourse, userCourses, activeCourse, setActiveCourse, dailyNotice, navigate]);
   useEffect(() => {
     if (isReview && ['daily-panel', 'review-vocabulary-panel'].includes(location.state?.focus)) {
       document.getElementById(location.state.focus)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -117,13 +127,15 @@ export default function StudentHub({ section = 'home' }) {
 
   // Read location state for global search selection
   useEffect(() => {
-    if (location.state?.openWeekId && weeks.length > 0) {
-      const targetWeek = weeks.find(w => w.id === location.state.openWeekId);
+    const weekId = location.state?.openWeekId || (isReview && requestedCourse === activeCourse ? requestedWeek : null);
+    if (weekId && weeks.length > 0) {
+      const targetWeek = weeks.find(w => w.id === weekId);
       if (targetWeek) {
         setSelectedWeek(targetWeek);
+        if (requestedWeek) navigate('/review', { replace: true, state: { openWeekId: targetWeek.id } });
       }
     }
-  }, [location.state?.openWeekId, weeks]);
+  }, [location.state?.openWeekId, weeks, isReview, requestedWeek, requestedCourse, activeCourse, navigate]);
 
   const fetchWeeks = async () => {
     try {
@@ -460,6 +472,7 @@ export default function StudentHub({ section = 'home' }) {
 
         {!isReview && <>
           <HomeFeed />
+          <LatestLessonCard weeks={weeks} submissions={submissions} course={activeCourse} onOpen={setSelectedWeek} error={weeksError} onRetry={fetchWeeks} />
           <section className="home-news-shortcut"><a className="feature-card" href={newsSiteUrl(activeCourse)} target="_blank" rel="noopener noreferrer"><span className="feature-icon">🗞️</span><span className="feature-kicker">{h.newsKicker}</span><strong>{h.newsTitle}</strong><small>{h.newsText}</small></a></section>
         </>}
 
@@ -576,14 +589,14 @@ export default function StudentHub({ section = 'home' }) {
       )}
 
       {selectedWeek && (
-        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(20, 10, 20, 0.6)', backdropFilter: 'blur(8px)', zIndex: 2000, display: 'flex', justifyContent: 'center', alignItems: 'center', padding: 20, animation: 'fadeIn 0.3s ease-out' }}>
+        <div role="dialog" aria-modal="true" aria-labelledby="week-material-title" style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(20, 10, 20, 0.6)', backdropFilter: 'blur(8px)', zIndex: 2000, display: 'flex', justifyContent: 'center', alignItems: 'center', padding: 20, animation: 'fadeIn 0.3s ease-out' }}>
           <div style={{ background: 'var(--paper)', width: '100%', maxWidth: 650, borderRadius: 32, overflow: 'hidden', position: 'relative', border: '1px solid var(--line)', maxHeight: '100%', display: 'flex', flexDirection: 'column', boxShadow: '0 20px 60px rgba(0,0,0,0.3)' }}>
             <div style={{ background: 'radial-gradient(ellipse at 100% 0%,rgba(200,136,58,.15),transparent 50%),linear-gradient(140deg,var(--plum),var(--plum-mid))', padding: '40px 30px', position: 'relative', flexShrink: 0 }}>
               <button onClick={() => {
                 setSelectedWeek(null);
                 navigate(location.pathname, { replace: true, state: {} });
-              }} style={{ position: 'absolute', top: 20, right: 20, background: 'rgba(255,255,255,0.2)', border: 'none', color: '#fff', width: 36, height: 36, borderRadius: '50%', cursor: 'pointer', display: 'grid', placeItems: 'center', fontWeight: 'bold' }}>✕</button>
-              <h2 style={{ margin: '0 0 10px', fontSize: '2.4rem', color: '#fff', fontFamily: '"Playfair Display", serif' }}>{selectedWeek.title}</h2>
+              }} aria-label={activeCourse === 'es' ? 'Cerrar clase' : 'Fechar aula'} style={{ position: 'absolute', top: 20, right: 20, background: 'rgba(255,255,255,0.2)', border: 'none', color: '#fff', width: 36, height: 36, borderRadius: '50%', cursor: 'pointer', display: 'grid', placeItems: 'center', fontWeight: 'bold' }}>✕</button>
+              <h2 id="week-material-title" style={{ margin: '0 0 10px', fontSize: '2.4rem', color: '#fff', fontFamily: '"Playfair Display", serif' }}>{selectedWeek.title}</h2>
               <p style={{ color: 'rgba(255,255,255,0.85)', margin: 0, fontSize: '1rem', maxWidth: '90%', lineHeight: 1.5 }}>{selectedWeek.description}</p>
             </div>
             <div style={{ padding: '30px', overflowY: 'auto', flex: 1, background: 'var(--paper)', WebkitOverflowScrolling: 'touch' }}>
