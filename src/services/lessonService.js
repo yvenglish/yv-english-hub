@@ -1,6 +1,8 @@
 import { collection, doc, getDocs, onSnapshot, query, where, runTransaction } from 'firebase/firestore';
 import { db } from '../config/firebase';
 import { meetLink, dateInZone } from '../data/lessonSchedule';
+import { weekTaskNotificationPatch } from '../data/weekTasks';
+import { notifyWeekTaskPublished } from './weekTaskNotification';
 
 const rows = snap => snap.docs.map(d => ({ ...d.data(), id: d.id }));
 export function watchSchedule(studentId, course, onData, onError) {
@@ -58,7 +60,7 @@ export async function saveQuickRecord(lesson, form) {
       if (!links.some(l => l.url === link.url)) links.push(link);
     }
     const { pending: _p, inRecess: _r, recessTitle: _t, end: _e, ...base } = lesson;
-    tx.set(weekRef, {
+    const material = {
       ...existing, studentId: lesson.studentId, course: lesson.course,
       title: form.title.trim(), description: form.description.trim(), vocabularyNotes: form.vocabulary.trim(),
       task: form.task.trim() ? { ...(existing.task || {}), prompt: form.task.trim(), type: form.taskType || 'text' } : null,
@@ -66,8 +68,10 @@ export async function saveQuickRecord(lesson, form) {
       lessonDate: date, year: localDate.slice(0, 4), month: String(Number(localDate.slice(5, 7))),
       lessonIds: [...new Set([...(existing.lessonIds || []), lesson.id])],
       lessonDates: { ...(existing.lessonDates || {}), [lesson.id]: date }
-    });
+    };
+    tx.set(weekRef, { ...material, ...weekTaskNotificationPatch(existing, material, stamp) });
     tx.set(ref, { ...base, weekId: target, recordedAt: stamp, noRecord: false, updatedAt: stamp });
   });
+  if (form.task.trim()) void notifyWeekTaskPublished(target);
   return target;
 }

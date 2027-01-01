@@ -9,7 +9,7 @@ export function taskReviewLoginDestination(value) {
   if (typeof value !== 'string' || !value.startsWith('/')) return '/';
   try {
     const url = new URL(value, 'https://hub.invalid');
-    const allowed = url.pathname === '/progress' || (url.pathname === '/' && url.searchParams.get('notice') === 'lesson');
+    const allowed = url.pathname === '/progress' || (url.pathname === '/review' && (url.searchParams.has('week') || url.searchParams.get('notice') === 'daily')) || (url.pathname === '/' && url.searchParams.get('notice') === 'lesson');
     return url.origin === 'https://hub.invalid' && allowed ? url.pathname + url.search : '/';
   } catch { return '/'; }
 }

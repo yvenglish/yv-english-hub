@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
+import { pushDestination } from '../api/_lib/pushDestination.js';
 
 const script = await readFile(new URL('../public/firebase-messaging-sw.js', import.meta.url), 'utf8');
 async function click(data, windows = []) {
@@ -30,4 +31,10 @@ test('foreground notification click navigates an existing app tab to the correct
 test('external and invalid click destinations return to the app', async () => {
   assert.deepEqual((await click({ link: 'https://external.example/' })).opened, ['https://hub.example/']);
   assert.deepEqual((await click({ link: 'javascript:alert(1)' })).opened, ['https://hub.example/']);
+});
+test('a scheduler on the other Hub origin opens the task inside this installed app', async () => {
+  const destination = pushDestination('https://yv-english-hub-ten.vercel.app/review?week=w1&course=es', 'https://yv-english-hub-ten.vercel.app');
+  assert.equal(destination.local, '/review?week=w1&course=es');
+  assert.deepEqual((await click({ FCM_MSG: { data: { link: destination.local } } })).opened, ['https://hub.example/review?week=w1&course=es']);
+  assert.equal(pushDestination('javascript:alert(1)', 'https://hub.example').local, '/');
 });

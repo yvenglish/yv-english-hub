@@ -26,15 +26,5 @@
       "schedule": "*/15 * * * *",
       "function": "api/lesson-reminder"
     }
-  },
-  "crons": [
-    {
-      "path": "/api/streak-reminder",
-      "schedule": "0 15 * * *"
-    },
-    {
-      "path": "/api/streak-reminder",
-      "schedule": "0 23 * * *"
-    }
-  ]
+  }
 }

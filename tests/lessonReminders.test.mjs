@@ -141,4 +141,5 @@ test('private scheduler rejects ordinary requests and does not send from preview
   assert.equal(config.schedules['lesson-reminder'].function, 'api/lesson-reminder');
   assert.equal(config.schedules['lesson-reminder'].schedule, '*/15 * * * *');
   assert.equal(config.functions['api/lesson-reminder.js'].experimentalTriggers[0].type, 'schedule/v1beta');
+  assert.equal(config.crons, undefined, 'Retired twice-daily cron must not run alongside the new daily job');
 });

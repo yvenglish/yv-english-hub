@@ -1,0 +1,15 @@
+.latest-lesson { padding: 24px; border: 1px solid var(--line); border-radius: 24px; background: linear-gradient(130deg, rgba(140,120,255,.09), transparent 70%), var(--paper); min-width: 0; }
+.latest-lesson-heading { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
+.latest-lesson-icon { display: grid; place-items: center; padding: 10px; border-radius: 13px; color: var(--interactive, #8c78ff); background: rgba(140,120,255,.12); }
+.latest-lesson-heading p { margin: 0; color: var(--muted); font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; font-weight: 700; }
+.latest-lesson-heading a { margin-left: auto; display: inline-flex; align-items: center; gap: 3px; color: var(--muted); font-size: .8rem; min-height: 44px; }
+.latest-lesson h2 { margin: 0 0 18px; font: 600 1.7rem/1.2 'Playfair Display', serif; color: var(--text); }
+.latest-lesson-meta { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; color: var(--muted); font-size: .78rem; }
+.latest-lesson-meta > span { display: inline-flex; align-items: center; gap: 6px; }
+.latest-lesson-meta .latest-lesson-status { padding: 5px 9px; border-radius: 8px; background: rgba(140,120,255,.12); color: var(--text); }
+.latest-lesson h3 { margin: 14px 0 8px; font-size: 1.2rem; line-height: 1.35; overflow-wrap: anywhere; }
+.latest-lesson-description { margin: 0 0 20px; color: var(--muted); line-height: 1.6; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.latest-lesson-open { width: 100%; min-height: 48px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 13px 16px; border-radius: 13px; border: 1px solid rgba(140,120,255,.4); background: rgba(140,120,255,.13); color: var(--text); font: inherit; font-size: .9rem; font-weight: 700; cursor: pointer; }
+.latest-lesson-open:hover { background: rgba(140,120,255,.22); }
+.latest-lesson :is(a,button):focus-visible { outline: 2px solid #8c78ff; outline-offset: 4px; }
+@media (max-width: 360px) { .latest-lesson { padding: 20px; } .latest-lesson-heading { flex-wrap: wrap; } }

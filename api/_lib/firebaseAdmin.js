@@ -2,6 +2,7 @@ import { initializeApp, cert, getApps } from 'firebase-admin/app';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { getMessaging } from 'firebase-admin/messaging';
 import { getAuth } from 'firebase-admin/auth';
+import { pushDestination } from './pushDestination.js';
 
 // Usa a conta de serviço da variável FIREBASE_SERVICE_ACCOUNT (JSON em uma linha só).
 // Se ela faltar ou estiver errada, as funções respondem com a mensagem em initError em vez de quebrar.
@@ -38,13 +39,13 @@ export const sendPushes = async (targets) => {
   const result = await getMessaging().sendEach(messages.map(({ target, token }) => ({
     token,
     notification: { title: target.title, body: target.body },
-    data: { title: target.title, body: target.body, link: target.link || APP_URL,
+    data: { title: target.title, body: target.body, link: pushDestination(target.link, APP_URL).local,
       ...(target.actions?.[0] ? { actionTitle: target.actions[0].title, actionId: target.actions[0].action } : {}),
       ...(target.tag ? { tag: target.tag } : {}) },
     webpush: {
       notification: { icon: `${APP_URL}/logocircular.jpeg`, ...(target.tag ? { tag: target.tag } : {}), ...(target.actions ? { actions: target.actions } : {}) },
       ...(target.ttlSeconds !== undefined ? { headers: { TTL: String(target.ttlSeconds) } } : {}),
-      fcmOptions: { link: target.link || APP_URL }
+      fcmOptions: { link: pushDestination(target.link, APP_URL).absolute }
     }
   })));
 

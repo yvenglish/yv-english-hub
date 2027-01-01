@@ -1,5 +1,6 @@
 import { adminDb, adminAuth, sendPushes, userTokens, initError, APP_URL } from './_lib/firebaseAdmin.js';
 import { sendTaskReviewNotification } from './_lib/taskReviewNotification.js';
+import { sendWeekTaskNotification } from './_lib/weekTaskNotification.js';
 
 // Push para um aluno, disparado pelo painel admin (ex.: "sua tarefa foi corrigida").
 // Só aceita chamadas da teacher: o front manda o ID token do Firebase no header Authorization.
@@ -27,6 +28,12 @@ export default async function handler(req, res) {
     // Para outro aluno, só a teacher
     const caller = await adminDb.collection('users').doc(uid).get();
     if (caller.data()?.role !== 'master' || caller.data()?.active === false) return res.status(403).json({ error: 'Forbidden' });
+
+    if (req.body?.type === 'week_task') {
+      const weekId = req.body.weekId;
+      if (typeof weekId !== 'string' || !weekId || weekId.includes('/') || weekId.length > 1500) return res.status(400).json({ error: 'Semana inválida' });
+      return res.status(200).json(await sendWeekTaskNotification({ db: adminDb, sendPushes, userTokens, weekId, appUrl: APP_URL }));
+    }
 
     if (req.body?.type === 'task_review') {
       // Same-origin browser requests return to this deployment, including a preview.
