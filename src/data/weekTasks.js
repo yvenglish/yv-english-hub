@@ -17,11 +17,11 @@ export function weekTaskNotificationPatch(previous, next, stamp) {
 const dateValue = value => value?.toMillis?.() ?? Date.parse(value);
 export function latestPublishedWeek(weeks, now = Date.now()) {
   return weeks.filter(weekIsPublished).map(week => {
-    const lessonDates = [week.lessonDate, ...Object.values(week.lessonDates || {})].map(dateValue).filter(Number.isFinite);
-    const dates = lessonDates.length ? lessonDates : [dateValue(week.createdAt)].filter(Number.isFinite);
-    const held = dates.filter(value => value <= now);
-    return { week, date: held.length ? Math.max(...held) : NaN };
-  }).filter(item => Number.isFinite(item.date)).sort((a, b) => b.date - a.date || a.week.id.localeCompare(b.week.id))[0] || null;
+    // Home follows the last material the teacher released, even when it belongs
+    // to an older class or is released before the next meeting.
+    const date = [week.publishedAt, week.createdAt, week.updatedAt].map(dateValue).find(Number.isFinite);
+    return { week, date };
+  }).filter(item => Number.isFinite(item.date) && item.date <= now).sort((a, b) => b.date - a.date || a.week.id.localeCompare(b.week.id))[0] || null;
 }
 
 export function weekTaskMessage(week) {
