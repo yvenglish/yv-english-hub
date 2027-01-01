@@ -1,6 +1,6 @@
 # Student notifications
 
-Home order is: welcome/checklist hero, next class, most recently published week with material/task access, journey, feed, localized news shortcut, recommendations. Selection uses `publishedAt` (legacy `createdAt` fallback), independently of the meeting date. Quick records preserve the actual class date for history and store publication time separately for new materials. Ordinary edits do not reorder published weeks. Review/history keep their existing class ordering.
+Home order is: welcome/checklist hero, next class, most recently published week with material/task access, journey, feed, localized news shortcut. Selection uses `publishedAt` (legacy `createdAt` fallback), independently of the meeting date. Quick records preserve the actual class date for history and store publication time separately for new materials. Ordinary edits do not reorder published weeks. Review/history keep their existing class ordering.
 
 The private Vercel `lesson-reminder` Schedule runs every 15 minutes in Production. It dispatches three isolated jobs, so an error in one does not prevent the other two from running. Preview schedules never send. The legacy twice-daily `crons` entries have been removed; `CRON_SECRET` is no longer a dependency of automatic reminders. The compatibility `/api/streak-reminder` route still requires a nonempty secret and shares the new daily receipts/window.
 
