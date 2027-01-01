@@ -52,8 +52,8 @@ try {
 
   await page.screenshot({ path: '/tmp/hub-home-mobile.png', fullPage: true });
   await visible(page.getByText('News fixture en', { exact: true }));
-  const gaps = await page.locator('.home-content').evaluate(main => [...main.children].filter(el => getComputedStyle(el).display !== 'none').slice(0, 6).map((el, i, blocks) => i ? Math.round(el.getBoundingClientRect().top - blocks[i - 1].getBoundingClientRect().bottom) : 0).slice(1));
-  assert.deepEqual(gaps, [24, 24, 24, 40, 24], 'Home blocks should have consistent spacing, with extra room before news');
+  const gaps = await page.locator('.home-content').evaluate(main => [...main.children].filter(el => getComputedStyle(el).display !== 'none').slice(0, 5).map((el, i, blocks) => i ? Math.round(el.getBoundingClientRect().top - blocks[i - 1].getBoundingClientRect().bottom) : 0).slice(1));
+  assert.deepEqual(gaps, [24, 24, 24, 40], 'Home blocks should have consistent spacing, with extra room before news');
   assert.equal(await page.locator('.latest-lesson').evaluate(card => card.previousElementSibling.classList.contains('next-lesson')), true, 'Latest published week belongs immediately after the next lesson');
   await visible(page.locator('.latest-lesson').getByText('Aula 4', { exact: true }));
   await visible(page.locator('.latest-lesson').getByText('Tarefa enviada', { exact: true }));

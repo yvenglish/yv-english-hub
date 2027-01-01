@@ -25,7 +25,7 @@ export default function StudentHub({ section = 'home' }) {
   const isReview = section === 'review';
   const [submissions, setSubmissions] = useState({});
   const [weeksError, setWeeksError] = useState(false);
-  const { currentUser, userData, recordDailyCompletion, registerDailyWordTap, activeCourse, activeCourseInfo, toggleExtraCompleted, userCourses, setActiveCourse } = useAuth();
+  const { currentUser, userData, recordDailyCompletion, registerDailyWordTap, activeCourse, activeCourseInfo, userCourses, setActiveCourse } = useAuth();
   const h = UI_TEXTS[activeCourse];
   const navigate = useNavigate();
   const location = useLocation();
@@ -75,10 +75,6 @@ export default function StudentHub({ section = 'home' }) {
   const [activeVideoUrl, setActiveVideoUrl] = useState(null);
   const [streakGoalAchieved, setStreakGoalAchieved] = useState(false);
 
-  // Extra Content State
-  const [extraContents, setExtraContents] = useState([]);
-  const [localCompletedExtras, setLocalCompletedExtras] = useState([]);
-
   const formatDriveUrl = (url) => {
     if (url.includes('drive.google.com') && url.includes('/view')) {
       return url.replace('/view', '/preview').split('?')[0];
@@ -93,7 +89,6 @@ export default function StudentHub({ section = 'home' }) {
     if (currentUser && userData && initializedRef.current !== activeCourse) {
       initializedRef.current = activeCourse;
       fetchWeeks();
-      fetchExtraContents();
     }
   }, [currentUser, userData, activeCourse]);
 
@@ -119,12 +114,6 @@ export default function StudentHub({ section = 'home' }) {
     return () => { dailyRequestRef.current += 1; };
   }, [dailyScope, isReview]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => {
-    if (userData?.completedExtraContents) {
-      setLocalCompletedExtras(userData.completedExtraContents);
-    }
-  }, [userData]);
-
   // Read location state for global search selection
   useEffect(() => {
     const weekId = location.state?.openWeekId || (isReview && requestedCourse === activeCourse ? requestedWeek : null);
@@ -147,23 +136,6 @@ export default function StudentHub({ section = 'home' }) {
       fetchedWeeks.sort((a, b) => new Date(a.lessonDate || a.createdAt || 0) - new Date(b.lessonDate || b.createdAt || 0));
       setWeeks(fetchedWeeks);
     } catch (err) { setWeeksError(true); console.error(err); }
-  };
-
-  const fetchExtraContents = async () => {
-    try {
-      const q = query(collection(db, 'extra_contents'), where('course', '==', activeCourse), where('assignedTo', 'array-contains-any', [currentUser.uid, 'all']));
-      const snap = await getDocs(q);
-      const fetched = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(c => inCourse(c, activeCourse));
-      setExtraContents(fetched);
-    } catch (err) { console.error(err); }
-  };
-
-  const handleToggleExtraCompleted = async (contentId) => {
-    const isCompleted = localCompletedExtras.includes(contentId);
-    try {
-      await toggleExtraCompleted(contentId, !isCompleted);
-      setLocalCompletedExtras(prev => isCompleted ? prev.filter(id => id !== contentId) : [...new Set([...prev, contentId])]);
-    } catch (err) { console.error(err); }
   };
 
   const fetchDailyAssignment = async (advance = false) => {
@@ -228,9 +200,6 @@ export default function StudentHub({ section = 'home' }) {
   };
 
   const studentName = userData?.name || 'Aluno';
-  // Conteúdos extras ainda não vistos (até 3). Os vistos saem da home na próxima visita e ficam no Histórico.
-  const seenAtLoad = userData?.completedExtraContents || [];
-  const unseenExtras = extraContents.filter(c => !seenAtLoad.includes(c.id)).slice(0, 3);
   const planName = userData?.plan || 'Foundation';
 
   const handleDailyClick = () => setShowUpgradeModal(true);
@@ -513,64 +482,6 @@ export default function StudentHub({ section = 'home' }) {
         <button className="pending-week" onClick={() => navigate('/history')}>{h.seeHistory}</button>
         </>}
 
-        {!isReview && <>
-        <section className="section-block" id="extraContentSection">
-          <div className="section-heading">
-            <p>{h.extraKicker}</p>
-            <h2 style={{ fontSize: '1.4rem' }}>{h.extraTitle}</h2>
-            <span>{h.extraText}</span>
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 320px), 1fr))', gap: 15 }}>
-            {unseenExtras.length === 0 ? (
-              <p style={{ color: 'var(--muted)', fontSize: '0.9rem' }}>{h.noExtra}</p>
-            ) : (
-              unseenExtras.map(content => (
-                <article key={content.id} style={{ background: 'var(--paper)', borderRadius: 16, border: '1px solid var(--line)', padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
-                  <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                      {content.image ? (
-                        <img src={content.image} alt={content.title} style={{ width: 48, height: 48, borderRadius: '50%', objectFit: 'cover', flexShrink: 0, border: '1px solid var(--line)' }} />
-                      ) : (
-                        <div style={{ width: 48, height: 48, borderRadius: '50%', background: 'var(--cream)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, color: 'var(--muted)', fontSize: '1.2rem', border: '1px solid var(--line)' }}>
-                          📄
-                        </div>
-                      )}
-                      <div>
-                        <h3 style={{ margin: '0 0 4px', fontSize: '1rem', color: 'var(--text)' }}>{content.title}</h3>
-                        <span style={{ fontSize: '0.7rem', color: 'var(--muted)', textTransform: 'uppercase', fontWeight: 'bold' }}>
-                          {content.level} • {content.type}
-                        </span>
-                      </div>
-                    </div>
-                    {localCompletedExtras.includes(content.id) ? (
-                      <button onClick={() => handleToggleExtraCompleted(content.id)} style={{ background: 'transparent', border: '1px solid #2D7158', padding: '4px 10px', borderRadius: 99, fontSize: '0.7rem', cursor: 'pointer', color: '#2D7158', whiteSpace: 'nowrap', display: 'flex', alignItems: 'center', gap: 4 }}>
-                        {h.seen}
-                      </button>
-                    ) : (
-                      <button onClick={() => handleToggleExtraCompleted(content.id)} style={{ background: 'transparent', border: '1px solid var(--line)', padding: '4px 10px', borderRadius: 99, fontSize: '0.7rem', cursor: 'pointer', color: 'var(--text)', whiteSpace: 'nowrap' }}>
-                        {h.markSeen}
-                      </button>
-                    )}
-                  </div>
-
-                  <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--muted)', lineHeight: 1.5 }}>{content.summary}</p>
-
-                  {content.links && content.links.length > 0 && (
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 4 }}>
-                      {content.links.map((link, idx) => (
-                        <a key={idx} href={link.url} target="_blank" rel="noopener noreferrer" style={{ padding: '6px 12px', background: 'var(--cream)', border: '1px solid var(--line)', borderRadius: 8, fontSize: '0.75rem', color: 'var(--text)', textDecoration: 'none', fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: 5 }}>
-                          ↗ {link.platform}
-                        </a>
-                      ))}
-                    </div>
-                  )}
-                </article>
-              ))
-            )}
-          </div>
-        </section>
-
-        </>}
       </main>
 
       {showUpgradeModal && (
