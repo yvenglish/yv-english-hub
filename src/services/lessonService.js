@@ -65,6 +65,7 @@ export async function saveQuickRecord(lesson, form) {
       title: form.title.trim(), description: form.description.trim(), vocabularyNotes: form.vocabulary.trim(),
       task: form.task.trim() ? { ...(existing.task || {}), prompt: form.task.trim(), type: form.taskType || 'text' } : null,
       links, createdAt: existing.createdAt || date, updatedAt: stamp,
+      publishedAt: existing.publishedAt || (week.exists() ? existing.createdAt || date : stamp),
       lessonDate: date, year: localDate.slice(0, 4), month: String(Number(localDate.slice(5, 7))),
       lessonIds: [...new Set([...(existing.lessonIds || []), lesson.id])],
       lessonDates: { ...(existing.lessonDates || {}), [lesson.id]: date }

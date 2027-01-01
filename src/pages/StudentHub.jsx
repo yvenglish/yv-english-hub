@@ -462,7 +462,7 @@ export default function StudentHub({ section = 'home' }) {
       )}
 
       <main className={isReview ? undefined : 'home-content'}>
-        {!isReview && <><NextLessonCard weeks={weeks} /><JourneyCard /></>}
+        {!isReview && <><NextLessonCard weeks={weeks} /><LatestLessonCard weeks={weeks} submissions={submissions} course={activeCourse} onOpen={setSelectedWeek} error={weeksError} onRetry={fetchWeeks} /><JourneyCard /></>}
         {isReview && <>
           <section id="review-vocabulary-panel"><Flashcards reviewOnly /></section>
           {planName === 'Foundation' ? <button className="feature-card" onClick={handleDailyClick}><strong>{h.dailyTitle}</strong><small>{activeCourse === 'es' ? 'El Daily está disponible en los planes Fluency y Performance.' : 'O Daily está disponível nos planos Fluency e Performance.'}</small></button> : dailyPanel}
@@ -472,7 +472,6 @@ export default function StudentHub({ section = 'home' }) {
 
         {!isReview && <>
           <HomeFeed />
-          <LatestLessonCard weeks={weeks} submissions={submissions} course={activeCourse} onOpen={setSelectedWeek} error={weeksError} onRetry={fetchWeeks} />
           <section className="home-news-shortcut"><a className="feature-card" href={newsSiteUrl(activeCourse)} target="_blank" rel="noopener noreferrer"><span className="feature-icon">🗞️</span><span className="feature-kicker">{h.newsKicker}</span><strong>{h.newsTitle}</strong><small>{h.newsText}</small></a></section>
         </>}
 

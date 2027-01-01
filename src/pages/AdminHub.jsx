@@ -404,7 +404,7 @@ export default function AdminHub() {
             weekNumber: weekNumber,
             updatedAt: new Date().toISOString()
           };
-          const material = { ...payload, course: adminCourse, createdAt: payload.updatedAt };
+          const material = { ...payload, course: adminCourse, createdAt: payload.updatedAt, publishedAt: payload.updatedAt };
           const saved = await addDoc(collection(db, 'weeks'), { ...material, ...weekTaskNotificationPatch(null, material, payload.updatedAt) });
           if (payload.task) void notifyWeekTaskPublished(saved.id);
         }

@@ -18,12 +18,14 @@ test('publication queues only a new/changed task; routine edits and identical sa
   assert.deepEqual(weekTaskNotificationPatch(null, { ...week, status: 'draft' }, stamp), {});
   assert.equal(weekTaskNotificationPatch({ ...week, status: 'draft' }, week, stamp).taskNotificationPending, true);
 });
-test('latest class uses actual lesson date, excluding drafts, future lessons and invalid dates', () => {
-  const items = [{ ...week, id: 'old', lessonDate: '2026-12-01T17:00:00Z' }, { ...week, id: 'last', lessonDate: '2027-01-01T17:00:00Z' }, { ...week, id: 'future', lessonDate: '2027-01-03T17:00:00Z' }, { ...week, id: 'draft', isDraft: true }, { ...week, id: 'bad', lessonDate: 'bad', createdAt: 'bad' }];
-  assert.equal(latestPublishedWeek(items, instant).week.id, 'last');
-  assert.equal(latestPublishedWeek([{ ...items[0], lessonDates: { newer: '2027-01-02T16:00:00Z', planned: '2027-01-05T17:00:00Z' } }, items[1]], instant).week.id, 'old');
+test('Home shows the latest published week, independently of its class date; drafts stay hidden', () => {
+  const items = [{ ...week, id: 'old-class-new-material', lessonDate: '2026-12-01T17:00:00Z', publishedAt: stamp }, { ...week, id: 'new-class-older-material', createdAt: '2027-01-01T17:00:00Z', lessonDate: '2027-01-02T17:00:00Z' }, { ...week, id: 'draft', isDraft: true }, { ...week, id: 'bad', createdAt: 'bad' }];
+  assert.equal(latestPublishedWeek(items, instant).week.id, 'old-class-new-material');
+  assert.equal(latestPublishedWeek([{ ...items[0], lessonDate: '2027-01-05T17:00:00Z' }, items[1]], instant).week.id, 'old-class-new-material', 'Already released homework is visible even before its class');
+  assert.equal(latestPublishedWeek([{ ...items[1], updatedAt: '2027-01-02T17:04:00Z' }, items[0]], instant).week.id, 'old-class-new-material', 'Routine edits do not replace the publication ordering');
   assert.equal(latestPublishedWeek([], instant), null);
   assert.equal(latestPublishedWeek([{ ...week, id: 'legacy', course: undefined }], instant).week.id, 'legacy');
+  assert.equal(latestPublishedWeek([{ ...week, id: 'not-released-yet', publishedAt: '2027-02-01T10:00:00Z' }], instant), null);
 });
 test('new task alerts use saved owner/course and deep links; repeating the queue does not resend', async () => {
   const f = fixture();
